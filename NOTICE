@@ -150,3 +150,32 @@ preserving Apache License 2.0, GPL-3.0-only, GPL-3.0-or-later, LGPL-3.0-only,
 MIT, BSD-3-Clause, BSL-1.0, and SIL OFL 1.1 notices for upstream and third-party
 components. Downstream modifications must preserve all copyright, patent,
 license, and attribution notices intact.
+
+================================================================================
+MODIFICAÇÕES DO CRONOS / CRONOS MODIFICATIONS
+================================================================================
+
+Este repositório é o Cronos, um fork não oficial do Project Nox App, sem
+vínculo com o Project Nox nem endosso da sua equipe. Todo o texto acima deste
+bloco é o NOTICE original do Project Nox e foi mantido sem alteração.
+
+Copyright (C) 2026 Thierry (thierrysuceli) e colaboradores do Cronos.
+
+Desde 2026-12-06, a partir do commit 04ac7a2b do Project Nox, o Cronos
+modifica este trabalho. As modificações são distribuídas sob a mesma licença
+(AGPL-3.0-only) e incluem, entre outras:
+- tradução ao vivo de capítulos online, com servidor de OCR no PC;
+- tradução do capítulo inteiro em segundo plano;
+- compartilhamento de traduções prontas ("traduções na nuvem");
+- nome, identificador do app (io.github.thierrysuceli.cronos), chave de
+  assinatura e canal de releases próprios.
+O histórico completo das modificações está no histórico do Git deste
+repositório e em CHANGELOG-CRONOS.md. Trechos alterados no código costumam
+estar marcados com comentários "Fork:".
+
+This repository is Cronos, an unofficial fork of Project Nox App, not
+affiliated with or endorsed by Project Nox. Everything above this block is the
+original Project Nox NOTICE, kept unchanged. Cronos has modified this work
+since 2026-12-06 (starting from Project Nox commit 04ac7a2b); the modifications
+are distributed under the same license (AGPL-3.0-only) and are recorded in the
+Git history and in CHANGELOG-CRONOS.md.
