@@ -27,7 +27,7 @@ Tudo o que o Project Nox já faz continua no Cronos. Estes são os acréscimos:
 
 O Cronos parte do código do Project Nox, que por sua vez se baseia no Yomotsu, no Mihon/Tachiyomi, no Aniyomi e em outros projetos de código aberto (a lista completa está no [NOTICE](NOTICE)). Tudo o que o Nox já faz continua no Cronos. O que o Cronos acrescenta é a tradução ao vivo com servidor no PC e o compartilhamento de traduções.
 
-A intenção é propor essas mudanças de volta ao Project Nox. O README original do Nox está guardado em [README-NOX.md](README-NOX.md).
+O README original do Nox está guardado em [README-NOX.md](README-NOX.md).
 
 ## Como usar
 
