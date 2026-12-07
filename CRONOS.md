@@ -54,6 +54,11 @@ Os modelos **não são redistribuídos** aqui. O instalador baixa cada um da fon
 
 Por causa desses modelos, o conjunto **deve ser usado só de forma gratuita e não comercial**.
 
+## Autores do Cronos
+
+- Thierry ([@thierrysuceli](https://github.com/thierrysuceli)), dono do projeto.
+- Claude (Anthropic), colaborador.
+
 ## Créditos
 
 - [Project Nox](https://github.com/ProjectNox-org/project-nox-app), e os projetos em que ele se baseia: Mihon e Tachiyomi.
