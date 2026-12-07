@@ -156,11 +156,13 @@ object TranslationGlossary {
     fun instructions(
         context: ComicTranslationContext,
         relevantText: String? = null,
-    ): String = instructions(TranslationMemory.glossaryEntries(context), relevantText)
+        learnedTerms: List<LearnedGlossaryTerm> = emptyList(),
+    ): String = instructions(TranslationMemory.glossaryEntries(context), relevantText, learnedTerms)
 
     internal fun instructions(
         entries: List<TranslationMemoryEntry>,
         relevantText: String? = null,
+        learnedTerms: List<LearnedGlossaryTerm> = emptyList(),
     ): String {
         val baseEntries = entries.filterNot(TranslationMemoryEntry::isManualCorrection)
         val glossaryEntries = if (relevantText != null) {
@@ -170,9 +172,15 @@ object TranslationGlossary {
         } else {
             baseEntries.take(MAX_PROMPT_ENTRIES)
         }
-        if (glossaryEntries.isEmpty()) return ""
+        // Fork: names/terms learned from earlier pages and AniList; the user's own entries always win.
+        val learnedSection = learnedInstructions(
+            learnedTerms = learnedTerms,
+            relevantText = relevantText,
+            userSourceKeys = baseEntries.mapTo(HashSet()) { LearnedGlossary.key(it.source) },
+        )
+        if (glossaryEntries.isEmpty()) return learnedSection
 
-        return buildString {
+        val userSection = buildString {
             appendLine("Use obrigatoriamente este glossário para esta obra:")
             glossaryEntries.forEach { entry ->
                 append("- [")
@@ -184,6 +192,27 @@ object TranslationGlossary {
                 appendLine(entry.target.singleLine())
             }
             append("Mantenha esses termos consistentes e nunca altere itens marcados como PROTEGIDO.")
+        }
+        return if (learnedSection.isEmpty()) userSection else userSection + "\n\n" + learnedSection
+    }
+
+    private fun learnedInstructions(
+        learnedTerms: List<LearnedGlossaryTerm>,
+        relevantText: String?,
+        userSourceKeys: Set<String>,
+    ): String {
+        if (learnedTerms.isEmpty()) return ""
+        val relevant = LearnedGlossary.relevant(learnedTerms, relevantText, userSourceKeys)
+        if (relevant.isEmpty()) return ""
+        return buildString {
+            appendLine("Known names and terms of this series (learned from earlier pages; reuse exactly these renderings):")
+            relevant.forEach { term ->
+                append("- ")
+                append(term.src.singleLine())
+                append(" => ")
+                appendLine(term.dst.singleLine())
+            }
+            append("Do not list these again in \"__terms__\".")
         }
     }
 

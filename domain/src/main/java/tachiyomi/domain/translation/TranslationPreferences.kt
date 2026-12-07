@@ -26,6 +26,18 @@ class TranslationPreferences(
     }
 
     fun autoTranslateAfterDownload() = preferenceStore.getBoolean("auto_translate_after_download", true)
+
+    /** Fork: translate online chapters page by page while reading, without downloading them first. */
+    fun liveTranslateOnline() = preferenceStore.getBoolean("nox_live_translate_online", false)
+
+    /** Fork: stylized sound effects/logos keep the original art; the translation shows as a small caption. */
+    fun keepStylizedOriginal() = preferenceStore.getBoolean("nox_keep_stylized_original", true)
+
+    /** Fork: a different bundled font for shouts, narration/system boxes and sound effects. */
+    fun fontPerBalloonType() = preferenceStore.getBoolean("nox_font_per_balloon_type", true)
+
+    /** Fork: experimental: scan grain on the ink and outline width matched to the original lettering. */
+    fun blendLetteringIntoArt() = preferenceStore.getBoolean("nox_blend_lettering_into_art", false)
     fun autoTranslateNovels() = preferenceStore.getBoolean("auto_translate_novels", true)
     fun novelTranslationEngine() = preferenceStore.getInt("novel_translation_engine", 1)
     fun novelTranslateFromLanguage() = preferenceStore.getString("novel_translate_language_from", AUTO_SOURCE_LANGUAGE)
@@ -108,6 +120,16 @@ class TranslationPreferences(
     fun ocrAzureVisionEndpoint() = preferenceStore.getString("ocr_azure_vision_endpoint", "")
     fun ocrCustomApiKey() = preferenceStore.getString("ocr_custom_api_key", "")
     fun ocrCustomEndpoint() = preferenceStore.getString("ocr_custom_endpoint", "https://api.openai.com/v1/chat/completions")
+
+    // Fork: OCR server on the user's PC (servidor-ocr). 10.0.2.2 = the PC, seen from the Android emulator.
+    fun ocrPcServerUrl() = preferenceStore.getString("ocr_pc_server_url", "http://10.0.2.2:8777")
+
+    fun ocrPcServerPassword() = preferenceStore.getString("ocr_pc_server_password", "")
+
+    // Fork: long key + ntfy channel received when pairing on the home Wi-Fi (POST /parear); used away from home.
+    fun ocrPcServerKey() = preferenceStore.getString("ocr_pc_server_key", "")
+
+    fun ocrPcServerChannel() = preferenceStore.getString("ocr_pc_server_channel", "")
     fun ocrCustomModel() = preferenceStore.getString("ocr_custom_model", "gpt-4o-mini")
 
     // Extended Translator API preferences

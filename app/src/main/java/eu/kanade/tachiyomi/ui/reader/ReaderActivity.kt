@@ -111,10 +111,12 @@ import kotlin.time.Duration.Companion.seconds
 class ReaderActivity : BaseActivity() {
 
     companion object {
-        fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
+        fun newIntent(context: Context, mangaId: Long?, chapterId: Long?, liveTranslate: Boolean = false): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
                 putExtra("chapter", chapterId)
+                // Fork: opened from the chapter's live-translate button; stays on for the whole reading session
+                putExtra("live_translate", liveTranslate)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
@@ -279,6 +281,14 @@ class ReaderActivity : BaseActivity() {
 
             ContentOverlay(state = state)
 
+            val liveWaitingPage by viewModel.liveTranslateWaitingPage.collectAsState()
+            liveWaitingPage?.let { page ->
+                eu.kanade.presentation.reader.LiveTranslateWaitOverlay(
+                    pageNumber = page,
+                    onReadNow = viewModel::skipLiveTranslateWait,
+                )
+            }
+
             AppBars(state = state)
         }
 
@@ -362,6 +372,17 @@ class ReaderActivity : BaseActivity() {
         config = null
         menuToggleToast?.cancel()
         readingModeToast?.cancel()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.resumeLiveTranslation()
+    }
+
+    override fun onStop() {
+        // Fork: don't keep translating pages (server + GPT) while the reader is off screen.
+        if (!isChangingConfigurations) viewModel.pauseLiveTranslation()
+        super.onStop()
     }
 
     override fun onPause() {

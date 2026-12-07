@@ -300,11 +300,14 @@ object ApiCredentialsStore {
                 ApiProviderMetadata.PROVIDER_TRANS_CUSTOM_OPENAI,
                 ApiProviderMetadata.PROVIDER_OCR_CUSTOM_VISION,
                 -> {
-                    val endpoint = profile.endpoint.ifBlank { "https://api.openai.com/v1/chat/completions" }
+                    // Fork: accept the base URL too; no max_tokens (GPT-5 models reject it with HTTP 400).
+                    val endpoint = profile.endpoint.trim().ifBlank { "https://api.openai.com/v1/chat/completions" }.let {
+                        val clean = it.trimEnd('/')
+                        if (clean.endsWith("/v1")) "$clean/chat/completions" else it
+                    }
                     val model = profile.model.ifBlank { "gpt-4o-mini" }
                     val payload = JSONObject()
                         .put("model", model)
-                        .put("max_tokens", 5)
                         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "ping")))
                         .toString()
                     Request.Builder()

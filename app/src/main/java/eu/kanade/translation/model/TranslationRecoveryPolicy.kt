@@ -57,14 +57,24 @@ internal object TranslationRecoveryPolicy {
         val letters = compact.count(Char::isLetter)
         val words = block.text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
 
-        if (words.isEmpty() || words.all { it in soundEffects } ||
-            words.any { word -> word.length >= 4 && word.toSet().size <= 2 } ||
+        // Fork: a block is a sound effect only when ALL its words are ("Haha, is it going to rain
+        // tomorrow?" is dialogue; one "Haha"/"Haaa" in it used to drop the whole balloon untranslated).
+        // Fork: inside a speech balloon a sigh or groan ("Haaa...", "Nnngg", "EEEE!?") is still dialogue: the
+        // server already erased it, so dropping it left the balloon empty or with a stray letter.
+        if (words.isEmpty() || (words.all(::isNoiseWord) && !block.balloonDetected) ||
             (compact.length >= 3 && compact.toSet().size == 1 && compact.first() in '\u4E00'..'\u9FFF')
         ) {
             return false
         }
 
-        if (widthToHeight >= 0.38f) {
+        if (isSidewaysLine(block, layout)) return true
+        // a short line in a tall balloon: the balloon is narrow, the text itself is not
+        val ownWidthToHeight = block.width / block.height.coerceAtLeast(1f)
+        // a real sentence in a detected balloon is dialogue even when the balloon (or two merged ones) is tall
+        val sentenceInBalloon = block.balloonDetected && words.size >= 3 && letters >= 10
+        if (widthToHeight >= 0.38f || sentenceInBalloon ||
+            (block.balloonDetected && ownWidthToHeight >= 0.38f && letters >= 2)
+        ) {
             if (block.balloonDetected) {
                 return letters >= 2
             }
@@ -76,13 +86,24 @@ internal object TranslationRecoveryPolicy {
         return hasStrongNarrowDialogueEvidence(block, layout)
     }
 
+    /**
+     * Fork: a sentence lettered sideways along the page edge ("THIS STORY IS FICTIONAL..."): one very tall
+     * and thin strip with a long text. Translated and drawn rotated (see SmartTranslationBlock).
+     */
+    fun isSidewaysLine(block: TranslationBlock, layout: TranslationRegion = block.layoutRegion ?: block.defaultLayoutRegion()): Boolean {
+        if (block.balloonDetected) return false
+        val letters = block.text.count(Char::isLetter)
+        val words = block.text.split(' ', '\n', ',', '.').count { w -> w.any(Char::isLetter) }
+        return block.height >= 4f * block.width && layout.height >= 3f * layout.width && letters >= 12 && words >= 3
+    }
+
     private fun hasStrongNarrowDialogueEvidence(block: TranslationBlock, layout: TranslationRegion): Boolean {
         if (isWatermarkOrCredit(block.text)) return false
         val compact = block.text.filterNot(Char::isWhitespace)
         val letters = compact.count(Char::isLetter)
         val words = block.text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
         if (letters < 3 || words.isEmpty()) return false
-        if (words.all { it in soundEffects } || words.any { word -> word.length >= 4 && word.toSet().size <= 2 }) {
+        if (words.all(::isNoiseWord)) {
             return false
         }
         if (!block.balloonDetected || block.backgroundColor == null ||
@@ -107,6 +128,9 @@ internal object TranslationRecoveryPolicy {
 
         return true
     }
+
+    private fun isNoiseWord(word: String): Boolean =
+        word in soundEffects || (word.length >= 4 && word.toSet().size <= 2)
 
     private val soundEffects = setOf(
         "bam", "bang", "boom", "crash", "thud", "thump", "rumble", "whoosh", "swish", "crack",

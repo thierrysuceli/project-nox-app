@@ -4,6 +4,8 @@
 
 <h1 align="center">Project Nox App</h1>
 
+> **Esta é a branch de teste do Cronos**, um fork não oficial e sem vínculo com o Project Nox, feito para testar a tradução ao vivo com servidor de OCR no PC. Veja [CRONOS.md](CRONOS.md).
+
 <p align="center">
   Leitor unificado e de código aberto para <strong>mangás, animes e light novels</strong> no Android.<br />
   Unified open-source reader for <strong>manga, anime, and light novels</strong> on Android.

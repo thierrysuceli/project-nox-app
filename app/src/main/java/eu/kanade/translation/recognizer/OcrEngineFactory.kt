@@ -7,6 +7,7 @@ import eu.kanade.translation.recognizer.online.CustomVisionOcrEngine
 import eu.kanade.translation.recognizer.online.GeminiVisionOcrEngine
 import eu.kanade.translation.recognizer.online.GoogleCloudVisionOcrEngine
 import eu.kanade.translation.recognizer.online.OcrSpaceEngine
+import eu.kanade.translation.recognizer.online.PcServerOcrEngine
 import tachiyomi.domain.translation.TranslationPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -33,6 +34,7 @@ object OcrEngineFactory {
             OcrEngineType.GOOGLE_CLOUD_VISION -> GoogleCloudVisionOcrEngine(language, preferences)
             OcrEngineType.AZURE_AI_VISION -> AzureVisionOcrEngine(language, preferences)
             OcrEngineType.CUSTOM_VISION_API -> CustomVisionOcrEngine(language, preferences)
+            OcrEngineType.PC_SERVER -> PcServerOcrEngine(context, language, preferences)
         }
     }
 }

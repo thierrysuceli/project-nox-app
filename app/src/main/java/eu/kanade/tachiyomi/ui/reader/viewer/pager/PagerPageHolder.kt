@@ -353,10 +353,13 @@ class PagerPageHolder(
     }
 
     fun refreshTranslationOverlay() {
-        if (translationsView == null) {
-            addTranslationsView()
-        } else {
-            translationsView?.refreshContent()
+        val current = page.translation
+        val view = translationsView
+        when {
+            view == null -> addTranslationsView()
+            // Fork: a new result object (refined layout, cut balloon part) is swapped in place, no flicker
+            current != null && view.translation !== current -> view.replaceTranslation(current)
+            else -> view.refreshContent()
         }
         (pageView as? SubsamplingScaleImageView)?.let(::updateTranslationCoords)
         if (showTranslations) translationsView?.show()

@@ -8,6 +8,8 @@ data class PageTranslation(
     var blocks: MutableList<TranslationBlock> = mutableListOf(),
     var imgWidth: Float = 0f,
     var imgHeight: Float = 0f,
+    /** Fork: text-free pieces of the page from the PC OCR server; turned into block patches, then cleared. */
+    var serverPatches: List<ServerPatch> = emptyList(),
 ) {
     companion object {
         val EMPTY = PageTranslation()
@@ -44,6 +46,28 @@ data class TranslationBlock(
     var contourLeftFractions: List<Float> = emptyList(),
     var contourRightFractions: List<Float> = emptyList(),
     var overflowRequiresInspector: Boolean = false,
+    /** Fork: outline color of the original lettering (drawn around the translation); null = automatic. */
+    var outlineColor: Int? = null,
+    /** Fork: text owned by the neighbouring page (stitched webtoon slices): erase it here, draw nothing. */
+    var eraseOnly: Boolean = false,
+    /** Fork: keep the original artwork (stylized SFX/logo) and show the translation as a small caption. */
+    var captionOnly: Boolean = false,
+    /**
+     * Fork: page-median source letter height shared by same-sized balloons (see TranslationPageFontNormalizer).
+     * Read only by the renderer's font ceiling; null = use this block's own [symHeight].
+     */
+    var pageFontSymHeight: Float? = null,
+    /** Fork: PC server hints: balloon index on the page, panel index and global reading order of the first line. */
+    var serverBalloon: Int? = null,
+    var serverPanel: Int? = null,
+    var readingOrder: Int? = null,
+    /** Fork: lettering style from the PC server ("grito", "manuscrita", "narracao", "sfx", "normal"); null = unknown. */
+    var fontStyle: String? = null,
+    /** Fork: top/bottom ink colors (ARGB) of gradient lettering; drawn as a vertical gradient when both are set. */
+    var gradientTopColor: Int? = null,
+    var gradientBottomColor: Int? = null,
+    /** Fork: visible outline thickness of the original lettering, in page pixels ("contorno_px"); null = unknown. */
+    var outlineWidthPx: Float? = null,
 ) {
     companion object {
         const val REGION_TYPE_DIALOGUE = "DIALOGUE"
@@ -55,6 +79,16 @@ data class TranslationBlock(
     }
 }
 
+/** A piece of the page, in page pixels, with the original text already erased (PNG, base64). */
+@Serializable
+data class ServerPatch(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val png: String,
+)
+
 /**
  * A page-space rectangle stored alongside OCR data.
  *
@@ -62,6 +96,20 @@ data class TranslationBlock(
  * [TranslationBlock.layoutRegion]: erasing should remain close to the original
  * glyphs, while translated text can use the larger free area of the balloon.
  */
+/** Fork: the same block moved down by [dy] page pixels (up when negative), e.g. into a neighbour slice. */
+fun TranslationBlock.movedBy(dy: Float): TranslationBlock {
+    fun TranslationRegion.moved() = copy(y = y + dy)
+    return copy(
+        y = y + dy,
+        cleanupRegion = cleanupRegion?.moved(),
+        layoutRegion = layoutRegion?.moved(),
+        sourceRegions = sourceRegions.map { it.moved() },
+        sourceCleanupRegions = sourceCleanupRegions.map { it.moved() },
+        dbnetCleanupMask = null,
+        aotPatchRegion = aotPatchRegion?.moved(),
+    )
+}
+
 @Serializable
 data class TranslationRegion(
     val x: Float,

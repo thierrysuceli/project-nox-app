@@ -21,6 +21,17 @@ class TranslationBlockGrouperTest {
     }
 
     @Test
+    fun `a mixed-case aside inside an all-caps balloon stays apart`() {
+        val main = block(text = "I'LL PRAISE YOUR MOTIVATION,", x = 100f, y = 100f, layout = TranslationRegion(70f, 70f, 240f, 180f))
+        val aside = block(text = "I had a hunch", x = 105f, y = 155f, layout = TranslationRegion(75f, 75f, 230f, 170f))
+        val result = TranslationBlockGrouper.group(listOf(main, aside))
+        assertEquals(2, result.size)
+        assertTrue(TranslationBlockGrouper.differentLetteringCase("BUT YOU SHOULD", "When I looked"))
+        assertFalse(TranslationBlockGrouper.differentLetteringCase("BUT YOU SHOULD", "HAVING FUN"))
+        assertFalse(TranslationBlockGrouper.differentLetteringCase("Hunters ranked E", "and S rank alike"))
+    }
+
+    @Test
     fun `nearby fragments from separate detected balloons remain separate`() {
         val first = block(text = "First balloon", x = 100f, y = 100f, layout = TranslationRegion(60f, 60f, 180f, 130f))
         val second = block(text = "Second balloon", x = 105f, y = 225f, layout = TranslationRegion(60f, 215f, 180f, 130f))

@@ -21,6 +21,7 @@ enum class OcrEngineType(
     GOOGLE_CLOUD_VISION(6, OcrEngineCategory.ONLINE_API, requiresApiKey = true),
     AZURE_AI_VISION(7, OcrEngineCategory.ONLINE_API, requiresApiKey = true),
     CUSTOM_VISION_API(8, OcrEngineCategory.ONLINE_API, requiresApiKey = true),
+    PC_SERVER(9, OcrEngineCategory.ONLINE_API),
     ;
 
     fun supports(language: TextRecognizerLanguage): Boolean = true

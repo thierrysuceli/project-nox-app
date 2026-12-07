@@ -143,6 +143,24 @@ class TranslationManager(
         startTranslation()
     }
 
+    /** Fork: one page of an online chapter, translated while the reader shows it. */
+    suspend fun translateLivePage(
+        imageFile: java.io.File,
+        fromLang: eu.kanade.translation.recognizer.TextRecognizerLanguage,
+        toLang: eu.kanade.translation.translator.TextTranslatorLanguage,
+        mangaTitle: String,
+        chapterName: String,
+        pcServerEngine: eu.kanade.translation.recognizer.online.PcServerOcrEngine?,
+        ownTop: Int = 0,
+        ownHeight: Int? = null,
+        previousLines: List<Pair<String, String>> = emptyList(),
+        ocrOverride: eu.kanade.translation.recognizer.OcrPage? = null,
+        reuse: Map<String, String> = emptyMap(),
+    ): eu.kanade.translation.live.LivePageResult = translator.translateLivePage(
+        imageFile, fromLang, toLang, mangaTitle, chapterName, pcServerEngine, ownTop, ownHeight, previousLines,
+        ocrOverride, reuse,
+    )
+
     fun getChapterTranslationStatus(
         chapterId: Long,
         chapterName: String,

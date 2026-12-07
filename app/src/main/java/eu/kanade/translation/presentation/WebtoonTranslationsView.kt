@@ -28,7 +28,16 @@ import eu.kanade.translation.model.TranslationRegion
 
 class WebtoonTranslationsView : AbstractComposeView {
 
-    private val translation: PageTranslation
+    /** Fork: read by the page holder to notice a new result object (e.g. a cut balloon added or a refined layout). */
+    val translation: PageTranslation get() = translationState
+    private var translationState by mutableStateOf(PageTranslation.EMPTY)
+
+    /** Fork: shows [new] in place of the current result in one recomposition (no overlay rebuilt, no flicker). */
+    fun replaceTranslation(new: PageTranslation) {
+        if (new === translationState) return
+        translationState = new
+        refreshRevision++
+    }
     private val font: TranslationFont
     private val fontFamily: FontFamily
     private val editor: TranslationPageEditor?
@@ -63,7 +72,7 @@ class WebtoonTranslationsView : AbstractComposeView {
         attrs,
         defStyleAttr,
     ) {
-        translation = PageTranslation.EMPTY
+        translationState = PageTranslation.EMPTY
         font = TranslationFont.ANIME_ACE
         editor = null
         fontFamily = Font(resId = font.res, weight = FontWeight.Bold).toFontFamily()
@@ -77,7 +86,7 @@ class WebtoonTranslationsView : AbstractComposeView {
         font: TranslationFont? = null,
         editor: TranslationPageEditor? = null,
     ) : super(context, attrs, defStyleAttr) {
-        this.translation = translation
+        translationState = translation
         this.font = font ?: TranslationFont.ANIME_ACE
         this.editor = editor
         fontFamily = Font(resId = this.font.res, weight = FontWeight.Bold).toFontFamily()
@@ -150,7 +159,7 @@ class WebtoonTranslationsView : AbstractComposeView {
             )
         }
         translation.blocks.forEachIndexed { index, block ->
-            if (block.translation.isBlank()) return@forEachIndexed
+            if (block.translation.isBlank() && !block.eraseOnly) return@forEachIndexed
             TranslationCleanupBlock(
                 block = block,
                 scaleFactor = scaleFactor,

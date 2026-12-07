@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,39 +55,10 @@ fun TranslationCleanupBlock(
     if (block.regionType == TranslationBlock.REGION_TYPE_LABEL && !block.layoutCustomized) {
         return
     }
-    if (!block.layoutCustomized && block.translation.isNotBlank()) {
-        val density = LocalDensity.current
-        val textMeasurer = rememberTextMeasurer()
-        val baseTextStyle = LocalTextStyle.current
-        val contourFittingEnabled = remember {
-            runCatching { Injekt.get<TranslationPreferences>().balloonContourFitting().get() }.getOrDefault(true)
-        }
-        val canRenderCleanly = remember(
-            block,
-            pageWidth,
-            pageHeight,
-            density.density,
-            density.fontScale,
-            fontFamily,
-            baseTextStyle,
-            contourFittingEnabled,
-        ) {
-            TranslationBlockFitGuard.canRenderCleanly(
-                block = block,
-                pageWidth = pageWidth,
-                pageHeight = pageHeight,
-                densityPx = density.density,
-                fontScale = density.fontScale,
-                fontFamily = fontFamily,
-                baseTextStyle = baseTextStyle,
-                textMeasurer = textMeasurer,
-                contourFittingEnabled = contourFittingEnabled,
-            )
-        }
-        if (!canRenderCleanly) {
-            return
-        }
-    }
+    // Fork: stylized art kept as is (caption mode); neighbour text erased only with the server's clean patch
+    if (block.captionOnly || (block.eraseOnly && block.aotPatchBase64.isNullOrBlank())) return
+    // Fork: the translation is always fitted (the font shrinks as needed), so the original is always erased;
+    // the old "will it fit?" check (a full text measurement per block on the UI thread) is gone.
     when (val cleanup = block.resolveCleanup(pageWidth, pageHeight, experimentalMaskPageValid)) {
         is LegacyCleanup -> {
             val color = block.backgroundColor?.let { Color(it) } ?: Color.White
@@ -261,13 +236,17 @@ fun TranslationCleanupBlock(
             }
         }
         is AotPatchCleanup -> {
-            val patchBitmap = remember(cleanup.patchBase64) {
-                decodeCachedAotPatch(cleanup.patchBase64)
+            // Fork: PNG decoding off the UI thread (it stuttered the reader when a page arrived)
+            val cached = remember(cleanup.patchBase64) { aotPatchBitmapCache[cleanup.patchBase64] }
+            val patchBitmap by produceState(initialValue = cached, cleanup.patchBase64) {
+                if (value == null) value = withContext(Dispatchers.Default) { decodeCachedAotPatch(cleanup.patchBase64) }
             }
             val region = cleanup.region
-            if (patchBitmap != null) {
+            if (patchBitmap == null && cached == null) {
+                Unit // still decoding: the original shows for a moment instead of blocking the page
+            } else if (patchBitmap != null) {
                 Image(
-                    bitmap = patchBitmap,
+                    bitmap = patchBitmap!!,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
                     filterQuality = FilterQuality.Medium,
@@ -306,7 +285,7 @@ private val aotPatchBitmapCache: MutableMap<String, androidx.compose.ui.graphics
         },
     )
 
-private fun decodeCachedAotPatch(patchBase64: String): androidx.compose.ui.graphics.ImageBitmap? {
+internal fun decodeCachedAotPatch(patchBase64: String): androidx.compose.ui.graphics.ImageBitmap? {
     aotPatchBitmapCache[patchBase64]?.let { return it }
     val decoded = runCatching {
         val bytes = Base64.decode(patchBase64, Base64.DEFAULT)
@@ -316,4 +295,15 @@ private fun decodeCachedAotPatch(patchBase64: String): androidx.compose.ui.graph
         aotPatchBitmapCache[patchBase64] = decoded
     }
     return decoded
+}
+
+/**
+ * Fork: decodes a page's erased-text patches ahead of time, so swapping in a refined page doesn't show the
+ * original text for a moment while they decode. Call off the UI thread.
+ */
+internal fun prewarmCleanupPatches(page: eu.kanade.translation.model.PageTranslation) {
+    // Fork: with "blend lettering" on, the patch grain is measured here too, so the swap shows the final ink
+    val measureGrain = blendLetteringEnabled()
+    page.blocks.asSequence().mapNotNull { it.aotPatchBase64?.takeIf(String::isNotBlank) }.distinct().take(40)
+        .forEach { if (measureGrain) measurePatchGrain(it) else decodeCachedAotPatch(it) }
 }

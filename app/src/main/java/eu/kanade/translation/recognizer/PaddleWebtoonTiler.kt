@@ -23,6 +23,8 @@ internal object PaddleWebtoonTiler {
         imageHeight: Int,
         detLimitSideLen: Int = DEFAULT_DET_LIMIT_SIDE_LEN,
         targetMinDetWidth: Int = TARGET_MIN_DET_WIDTH,
+        /** Fork: blank rows of the page (see BlankRowCuts); null = fixed cuts with overlap. */
+        blankRows: BooleanArray? = null,
     ): List<TileWindow> {
         if (imageWidth <= 0 || imageHeight <= 0) return emptyList()
         val effectiveMinWidth = min(imageWidth, targetMinDetWidth).coerceAtLeast(1)
@@ -55,6 +57,13 @@ internal object PaddleWebtoonTiler {
                     windows += candidate
                 }
                 break
+            }
+            // Fork: cut at a blank band before the fixed height when there is one: no line is cut in half
+            val snapped = BlankRowCuts.snapBottom(blankRows, top, tileHeight, tileHeight / 3)
+            if (snapped != null && snapped > top) {
+                windows += TileWindow(top, snapped)
+                top = snapped
+                continue
             }
             windows += TileWindow(top, top + tileHeight)
             top += step
@@ -132,7 +141,9 @@ internal object PaddleWebtoonTiler {
     }
 
     private const val DEFAULT_DET_LIMIT_SIDE_LEN = 960
-    private const val TARGET_MIN_DET_WIDTH = 416
+    // Fork: was 416. A 709 px webtoon strip was shrunk to 59% before detection and small lettering
+    // (handwriting, phone screens) vanished; 736 keeps near-native resolution (+~45% OCR time).
+    private const val TARGET_MIN_DET_WIDTH = 736
     private const val OVERLAP_WIDTH_RATIO = 0.22f
     private const val MIN_OVERLAP_PX = 128
     private const val MAX_OVERLAP_PX = 256

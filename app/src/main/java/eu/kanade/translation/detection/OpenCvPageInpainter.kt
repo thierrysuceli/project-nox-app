@@ -30,11 +30,24 @@ object OpenCvPageInpainter {
 
     fun isEligibleForLocalInpaint(block: TranslationBlock): Boolean {
         if (block.translation.isBlank()) return false
+        if (block.captionOnly || block.eraseOnly) return false
         if (!block.aotPatchBase64.isNullOrBlank()) return false
         if (block.regionType == TranslationBlock.REGION_TYPE_LABEL) return false
         return !block.balloonDetected ||
             block.backgroundColor == null ||
-            block.regionType == TranslationBlock.REGION_TYPE_SFX
+            block.regionType == TranslationBlock.REGION_TYPE_SFX ||
+            midToneBalloon(block)
+    }
+
+    /**
+     * Fork: a balloon whose measured fill is neither light nor dark is usually a gradient or textured balloon
+     * (white-to-dark fill with outlined letters). Painting its average colour hid the whole balloon under a
+     * flat box, so it is inpainted like art instead.
+     */
+    private fun midToneBalloon(block: TranslationBlock): Boolean {
+        val c = block.backgroundColor ?: return false
+        val luma = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+        return luma in 56..199
     }
 
     fun inpaintPage(bitmap: Bitmap, page: PageTranslation): Int {

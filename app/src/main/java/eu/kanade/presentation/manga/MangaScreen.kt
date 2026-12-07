@@ -1072,7 +1072,26 @@ private fun LazyListScope.sharedChapterItems(
                     sourceLabel,
                     item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
                 ).joinToString(" • ").ifEmpty { null }
+                val liveContext = LocalContext.current
+                val canLiveTranslate = remember(manga.id, manga.source) {
+                    !isAnime && !isNovel && !manga.isLocal() &&
+                        eu.kanade.translation.live.LiveTranslateAvailability.canLiveTranslate(manga)
+                }
                 MangaChapterListItem(
+                    onLiveTranslateClick = if (canLiveTranslate && !isAnyChapterSelected) {
+                        {
+                            liveContext.startActivity(
+                                eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(
+                                    liveContext,
+                                    item.chapter.mangaId,
+                                    item.chapter.id,
+                                    liveTranslate = true,
+                                ),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
                             if (isAnime) AYMR.strings.display_mode_episode else MR.strings.display_mode_chapter,

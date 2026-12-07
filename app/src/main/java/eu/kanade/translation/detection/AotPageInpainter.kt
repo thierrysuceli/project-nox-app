@@ -756,6 +756,8 @@ internal class AotPageInpainter(
          */
         fun needsAotInpaint(block: TranslationBlock): Boolean {
             if (block.translation.isBlank()) return false
+            if (block.captionOnly || block.eraseOnly) return false
+            if (!block.aotPatchBase64.isNullOrBlank()) return false
             if (block.layoutRegion != null && block.cleanupRegion == block.layoutRegion) return false
             val bgColor = block.backgroundColor
             if (block.balloonDetected && bgColor != null && ((bgColor ushr 24) and 0xFF) >= 240) {

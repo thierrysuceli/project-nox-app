@@ -344,14 +344,18 @@ internal class OpenAiCompatibleComicTranslator(
             val inputJson = buildComicInputJson(uncachedChunkPages) { block ->
                 TranslationGlossary.prepare(normalizeOcrText(block.text), context).textForTranslation
             }
-            val userPrompt = buildComicTranslationRequest(context, inputJson)
+            val userPrompt = buildComicTranslationRequest(context, inputJson, fromLang = fromLang, toLang = toLang)
             val responseJson = withCredentialFallback(
                 provider = providerId,
                 profiles = credentials,
                 requireKey = requireKey,
                 allowPaidFallback = preferences.allowPaidKeyFallback().get(),
             ) { profile ->
-                val endpoint = profile.endpoint.trim().ifBlank { defaultEndpoint }
+                // Fork: accept the base URL ("https://api.openai.com/v1") as well as the full one.
+                val endpoint = profile.endpoint.trim().ifBlank { defaultEndpoint }.let {
+                    val clean = it.trimEnd('/')
+                    if (clean.endsWith("/v1")) "$clean/chat/completions" else it
+                }
                 val model = profile.model.trim().ifBlank { defaultModel }
                 val key = ApiCredentialsStore.sanitizeSecret(profile.apiKey)
                 val body = JSONObject()
@@ -385,7 +389,9 @@ internal class OpenAiCompatibleComicTranslator(
                         ?.optJSONObject("message")
                         ?.optString("content")
                         .orEmpty()
-                    parseComicTranslationResponse(content)
+                    val parsed = parseComicTranslationResponseWithTerms(content)
+                    learnComicTerms(context, fromLang, toLang, parsed.terms)
+                    parsed.pages
                 }
             }
 

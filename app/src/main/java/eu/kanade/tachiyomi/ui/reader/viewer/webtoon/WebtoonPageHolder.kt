@@ -100,10 +100,14 @@ class WebtoonPageHolder(
 
     fun refreshTranslationOverlay() {
         val currentPage = page ?: return
-        if (translationsView == null) {
-            addTranslationsView(currentPage)
-        } else {
-            translationsView?.refreshContent()
+        // Fork: a new result object (a cut balloon's part added, or a refined layout) is swapped into the same
+        // overlay in one recomposition; rebuilding the overlay could flash the original page for a frame
+        val current = currentPage.translation
+        val view = translationsView
+        when {
+            view == null || current == null || translationPageIndex != currentPage.index -> addTranslationsView(currentPage)
+            view.translation !== current -> view.replaceTranslation(current)
+            else -> view.refreshContent()
         }
         if (showTranslations) translationsView?.show()
     }

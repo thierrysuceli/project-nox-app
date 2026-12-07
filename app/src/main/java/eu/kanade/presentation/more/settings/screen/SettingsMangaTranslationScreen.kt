@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more.settings.screen
 
+import kotlinx.coroutines.launch
+import eu.kanade.tachiyomi.util.system.toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Icon
@@ -288,6 +290,26 @@ object SettingsMangaTranslationScreen : SearchableSettings {
                     subtitle = stringResource(ATMR.strings.pref_auto_translate_download_sub),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.liveTranslateOnline(),
+                    title = "Sempre traduzir ao ler online",
+                    subtitle = "Todo capítulo online em outra língua abre traduzindo ao vivo, sem precisar do botão no capítulo",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.keepStylizedOriginal(),
+                    title = "Manter efeitos e logos originais",
+                    subtitle = "Onomatopeias e letras estilizadas ficam como no desenho, com a tradução numa legenda pequena ao lado",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.fontPerBalloonType(),
+                    title = "Fonte por tipo de balão",
+                    subtitle = "Gritos, caixas de narração/sistema e efeitos usam fontes diferentes da fala normal",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.blendLetteringIntoArt(),
+                    title = "Mesclar letra com o desenho (experimental)",
+                    subtitle = "Dá à tradução o granulado do scan e a borda da letra original, para não parecer colada por cima",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = translationPreferences.balloonContourFitting(),
                     title = stringResource(ATMR.strings.pref_balloon_contour_fitting),
                     subtitle = stringResource(ATMR.strings.pref_balloon_contour_fitting_sub),
@@ -359,6 +381,9 @@ object SettingsMangaAdvancedTranslationScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val activeValue by translationPreferences.ocrEngine().collectAsState()
         val activeOcr = OcrEngineType.fromPreferenceValue(activeValue)
+        val searchContext = LocalContext.current
+        val searchScope = androidx.compose.runtime.rememberCoroutineScope()
+        val pcServerKey by translationPreferences.ocrPcServerKey().collectAsState()
         val items = buildList<Preference.PreferenceItem<out Any, out Any>> {
             add(
                 Preference.PreferenceItem.SwitchPreference(
@@ -448,6 +473,86 @@ object SettingsMangaAdvancedTranslationScreen : SearchableSettings {
                         Preference.PreferenceItem.EditTextPreference(
                             preference = translationPreferences.ocrCustomApiKey(),
                             title = stringResource(ATMR.strings.pref_ocr_custom_key),
+                        ),
+                    )
+                }
+                OcrEngineType.PC_SERVER -> {
+                    add(
+                        Preference.PreferenceItem.EditTextPreference(
+                            preference = translationPreferences.ocrPcServerUrl(),
+                            title = "Endereço do servidor no PC",
+                            subtitle = "%s\nPode ser só o IP (192.168.0.5). Vários separados por vírgula: o de casa e o do " +
+                                "Tailscale (100.x.x.x) para usar fora de casa; o app usa o que responder.",
+                        ),
+                    )
+                    add(
+                        Preference.PreferenceItem.TextPreference(
+                            title = "Procurar servidor no Wi-Fi",
+                            subtitle = "Acha o PC sozinho (servidor ligado, mesmo Wi-Fi) e preenche o endereço",
+                            onClick = {
+                                searchScope.launch {
+                                    val found = eu.kanade.translation.recognizer.online.PcServerConnection.discover()
+                                    if (found.isEmpty()) {
+                                        searchContext.toast("Nenhum servidor achado. O servidor está ligado e o celular no mesmo Wi-Fi?")
+                                    } else {
+                                        val typed = eu.kanade.translation.recognizer.online.PcServerConnection
+                                            .candidates(translationPreferences.ocrPcServerUrl().get())
+                                            .filterNot { it.contains("10.0.2.2") }
+                                        translationPreferences.ocrPcServerUrl().set((found + typed).distinct().joinToString(", "))
+                                        eu.kanade.translation.recognizer.online.PcServerConnection.forget()
+                                        val password = translationPreferences.ocrPcServerPassword().get().trim()
+                                        if (password.isEmpty()) {
+                                            searchContext.toast(
+                                                "Servidor achado: ${found.first()}. Agora digite em \"Senha do servidor\" " +
+                                                    "os 6 números que aparecem na janela do servidor no PC.",
+                                                android.widget.Toast.LENGTH_LONG,
+                                            )
+                                        } else {
+                                            val result = eu.kanade.translation.recognizer.online.PcServerConnection.pairNow(
+                                                eu.kanade.translation.translator.TranslationNetworkHelper.sharedClient,
+                                                translationPreferences,
+                                                password,
+                                            )
+                                            searchContext.toast(result.message(found.first()), android.widget.Toast.LENGTH_LONG)
+                                        }
+                                    }
+                                }
+                            },
+                        ),
+                    )
+                    add(
+                        Preference.PreferenceItem.EditTextPreference(
+                            preference = translationPreferences.ocrPcServerPassword(),
+                            title = "Senha do servidor",
+                            subtitle = "6 números que aparecem na janela do servidor",
+                            onValueChanged = { newValue ->
+                                val password = newValue.trim()
+                                if (password.isNotEmpty()) {
+                                    searchScope.launch {
+                                        val result = eu.kanade.translation.recognizer.online.PcServerConnection.pairNow(
+                                            eu.kanade.translation.translator.TranslationNetworkHelper.sharedClient,
+                                            translationPreferences,
+                                            password,
+                                        )
+                                        searchContext.toast(result.message(null), android.widget.Toast.LENGTH_LONG)
+                                    }
+                                }
+                                true
+                            },
+                        ),
+                    )
+                    add(
+                        Preference.PreferenceItem.TextPreference(
+                            title = if (pcServerKey.isNotBlank()) {
+                                "Fora de casa: pareado"
+                            } else {
+                                "Fora de casa: não pareado (pareie uma vez no Wi-Fi de casa)"
+                            },
+                            subtitle = if (pcServerKey.isNotBlank()) {
+                                "Fora de casa o app acha o servidor pela internet sozinho (servidor ligado no PC)"
+                            } else {
+                                "No Wi-Fi de casa, com o servidor ligado: \"Procurar servidor no Wi-Fi\" e coloque a senha"
+                            },
                         ),
                     )
                 }

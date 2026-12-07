@@ -122,6 +122,7 @@ object BalloonTextShaper {
         lineHeightMultiplier: Float = 1.14f,
         horizontalPaddingPx: Float = 4f,
         measureLineHeight: ((fontSizePx: Float, lineHeightPx: Float) -> Float)? = null,
+        allowWordSplit: Boolean = true,
         measureWidth: (sample: String, fontSizePx: Float) -> Float,
     ): ShapedResult {
         val cleaned = text.replace(Regex("\\s+"), " ").trim()
@@ -226,6 +227,18 @@ object BalloonTextShaper {
         }
 
         // Stage 3: safe minimum readable fallback with clean hyphenation inside tightest band chords
+        // Fork: callers first try a smaller font with whole words; splitting words is the last resort.
+        if (!allowWordSplit) {
+            return ShapedResult(
+                lines = listOf(cleaned),
+                fontSizePx = loBound,
+                lineHeightPx = resolveLineHeight(loBound, leadings.last()),
+                fitsInside = false,
+                maxLineWidthUsedPx = 0f,
+                overflowRequiresInspector = true,
+                yOffsetPx = vertPad,
+            )
+        }
         val fallbackLeading = leadings.last()
         val fallbackLineH = resolveLineHeight(loBound, fallbackLeading)
         val maxRows = floor(usableHeightPx / fallbackLineH).toInt().coerceAtLeast(1)
@@ -427,6 +440,18 @@ object BalloonTextShaper {
                     if (measureWidth(rem, fontSizePx) <= rowAvail) {
                         current.append(rem)
                         break
+                    }
+                    // Fork: break between syllables with a hyphen ("tra-balho"); a cut in the middle of a
+                    // syllable only when not even the first syllable fits the line.
+                    val syllableCut = SyllableBreaker.breakPoints(rem).lastOrNull { p ->
+                        val head = rem.substring(0, p)
+                        measureWidth(if (head.endsWith('-')) head else "$head-", fontSizePx) <= rowAvail
+                    }
+                    if (syllableCut != null) {
+                        val head = rem.substring(0, syllableCut)
+                        lines += if (head.endsWith('-')) head else "$head-"
+                        rem = rem.substring(syllableCut)
+                        continue
                     }
                     var cut = rem.length - 1
                     while (cut > 1 && measureWidth(rem.substring(0, cut), fontSizePx) > rowAvail) {

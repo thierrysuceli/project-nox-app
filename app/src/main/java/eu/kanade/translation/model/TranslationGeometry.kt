@@ -63,7 +63,17 @@ fun TranslationBlock.defaultLayoutRegion(
  * Geometry saved by the first Y9 build was too generous. Falling back to the
  * OCR bounds upgrades those existing chapter files without deleting them.
  */
+/**
+ * Fork: text cut by a webtoon slice line (stitched live translation). Such a block is stored on both slices
+ * at its real place and drawn unclamped; each slice's view clips its own half, so the balloon reads as one.
+ */
+fun TranslationBlock.crossesPageEdge(pageHeight: Float): Boolean {
+    if (layoutCustomized || layoutRegion == null) return false
+    return (y < 0f || y + height > pageHeight) && y < pageHeight && y + height > 0f
+}
+
 fun TranslationBlock.resolvedLayoutRegion(pageWidth: Float, pageHeight: Float): TranslationRegion {
+    if (crossesPageEdge(pageHeight)) return layoutRegion!!
     val base = layoutRegion
         ?.takeIf { geometryVersion >= CURRENT_TRANSLATION_GEOMETRY_VERSION }
         ?.clamped(pageWidth, pageHeight)

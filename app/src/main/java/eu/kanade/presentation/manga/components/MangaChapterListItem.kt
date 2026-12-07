@@ -84,6 +84,8 @@ fun MangaChapterListItem(
     onTranslationClick: ((ChapterTranslationAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     fillermark: Boolean = false,
+    // Fork: read online with real-time translation
+    onLiveTranslateClick: (() -> Unit)? = null,
     previewUrl: String? = null,
     summary: String? = null,
     modifier: Modifier = Modifier,
@@ -270,6 +272,12 @@ fun MangaChapterListItem(
                     translationStateProvider = translationStateProvider,
                     translationProgressProvider = translationProgressProvider,
                     onClick = { onTranslationClick.invoke(it) },
+                )
+            }
+            if (onLiveTranslateClick != null && downloadStateProvider() != Download.State.DOWNLOADED) {
+                ChapterLiveTranslateButton(
+                    onClick = onLiveTranslateClick,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
             ChapterDownloadIndicator(

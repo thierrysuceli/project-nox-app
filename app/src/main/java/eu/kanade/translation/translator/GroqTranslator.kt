@@ -2,6 +2,7 @@ package eu.kanade.translation.translator
 
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.translation.context.TranslationContext
+import eu.kanade.translation.memory.LearnedGlossaryTerm
 import eu.kanade.translation.memory.PreparedGlossaryText
 import eu.kanade.translation.memory.TranslationCache
 import eu.kanade.translation.memory.TranslationGlossary
@@ -138,6 +139,8 @@ class GroqTranslator(
                 context = context,
                 inputJson = inputJson,
                 relevantText = relevantGlossaryText,
+                fromLang = fromLang,
+                toLang = toLang,
             ) + formatReminder
             val jsonObject = buildGroqRequestBody(
                 modelName = modelName,
@@ -267,6 +270,7 @@ class GroqTranslator(
                 expectedPageKeys = expectedPageKeys,
                 hasTranslatableBlocks = hasTranslatableBlocks,
                 isFinalAttempt = false,
+                onTerms = { terms -> learnComicTerms(context, fromLang, toLang, terms) },
             )
         } catch (firstParseFailure: TranslationProviderException) {
             if (!firstParseFailure.retryable) throw firstParseFailure
@@ -286,6 +290,7 @@ class GroqTranslator(
                 expectedPageKeys = expectedPageKeys,
                 hasTranslatableBlocks = hasTranslatableBlocks,
                 isFinalAttempt = true,
+                onTerms = { terms -> learnComicTerms(context, fromLang, toLang, terms) },
             )
         }
 
@@ -506,6 +511,7 @@ internal fun parseGroqTranslationBody(
     expectedPageKeys: Collection<String>,
     hasTranslatableBlocks: Boolean,
     isFinalAttempt: Boolean,
+    onTerms: (List<LearnedGlossaryTerm>) -> Unit = {},
 ): JSONObject {
     val json = JSONObject(responseBody)
     val choices = json.optJSONArray("choices")
@@ -572,16 +578,17 @@ internal fun parseGroqTranslationBody(
         return handleEmptyOrMissingPages(cleanedContent.ifBlank { "\"\"" })
     }
 
-    val parsed = runCatching { parseComicTranslationResponse(cleanedContent) }
+    val parsedWithTerms = runCatching { parseComicTranslationResponseWithTerms(cleanedContent) }
         .getOrElse { parseError ->
             val snippet = cleanedContent.take(80).replace('\n', ' ')
             return handleEmptyOrMissingPages(snippet, parseError)
         }
-    val unwrapped = unwrapGroqPageMapJson(parsed, expectedPageKeys)
+    val unwrapped = unwrapGroqPageMapJson(parsedWithTerms.pages, expectedPageKeys)
     if (expectedPageKeys.isNotEmpty() && expectedPageKeys.none { unwrapped.has(it) }) {
         val snippet = cleanedContent.take(80).replace('\n', ' ')
         return handleEmptyOrMissingPages(snippet)
     }
+    runCatching { onTerms(parsedWithTerms.terms) }
     return unwrapped
 }
 

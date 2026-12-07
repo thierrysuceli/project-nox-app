@@ -123,11 +123,28 @@ class ReaderViewModel @JvmOverloads constructor(
      */
     val mangaId = savedState.get<Long>("manga") ?: -1L
     private val initialChapterId = savedState.get<Long>("chapter") ?: -1L
+    private val liveTranslate = savedState.get<Boolean>("live_translate") ?: false
 
     val hasValidArgs = mangaId != -1L && initialChapterId != -1L
 
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
+
+    /** Fork: online chapters are translated page by page while they are read. */
+    private val liveTranslator = eu.kanade.translation.live.LiveReaderTranslator(
+        context = Injekt.get<Application>(),
+        scope = viewModelScope,
+        onPageTranslated = { page -> eventChannel.trySend(Event.RefreshTranslations(page)) },
+    )
+
+    /** Fork: 1-based page the reader waits on (live translation of the opening page), or null. */
+    val liveTranslateWaitingPage = liveTranslator.waitingPage
+
+    fun skipLiveTranslateWait() = liveTranslator.skipWaiting()
+
+    fun pauseLiveTranslation() = liveTranslator.pause()
+
+    fun resumeLiveTranslation() = liveTranslator.resume()
 
     /**
      * The manga loaded in the reader. It can be null when instantiated for a short time.
@@ -303,6 +320,7 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
+        liveTranslator.stop()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -384,6 +402,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     bookmarked = newChapters.currChapter.chapter.bookmark,
                 )
             }
+            manga?.let { liveTranslator.attach(newChapters.currChapter, it, forced = liveTranslate) }
         }
         return newChapters
     }
@@ -525,6 +544,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+        liveTranslator.onPageSelected(page)
 
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {
@@ -808,6 +828,18 @@ class ReaderViewModel @JvmOverloads constructor(
     fun getMangaReadingMode(resolveDefault: Boolean = true): Int {
         val default = readerPreferences.defaultReadingMode.get()
         val readingMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
+        return resolveMangaReadingMode(resolveDefault, default, readingMode).also { mode ->
+            // Fork: the PC OCR server orders panels by the page direction the reader uses
+            eu.kanade.translation.recognizer.online.PcServerConnection.readingDirection =
+                when (ReadingMode.fromPreference(mode)) {
+                    ReadingMode.RIGHT_TO_LEFT -> "rtl"
+                    ReadingMode.LEFT_TO_RIGHT -> "ltr"
+                    else -> null
+                }
+        }
+    }
+
+    private fun resolveMangaReadingMode(resolveDefault: Boolean, default: Int, readingMode: ReadingMode): Int {
         return when {
             resolveDefault && readingMode == ReadingMode.DEFAULT -> {
                 if (readerPreferences.autoWebtoon.get() && manga?.isLikelyWebtoon() == true) {

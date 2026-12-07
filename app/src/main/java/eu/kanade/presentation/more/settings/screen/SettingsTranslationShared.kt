@@ -152,6 +152,7 @@ internal fun localizedOcrEngineLabel(engine: OcrEngineType): String {
         OcrEngineType.GOOGLE_CLOUD_VISION -> stringResource(ATMR.strings.ocr_google_vision_api)
         OcrEngineType.AZURE_AI_VISION -> stringResource(ATMR.strings.ocr_azure_vision_api)
         OcrEngineType.CUSTOM_VISION_API -> stringResource(ATMR.strings.ocr_custom_vision_api)
+        OcrEngineType.PC_SERVER -> "Servidor no PC (placa de vídeo)"
     }
 }
 

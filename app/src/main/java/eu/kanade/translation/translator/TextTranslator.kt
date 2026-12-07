@@ -27,6 +27,8 @@ data class ComicTranslationContext(
     val mangaTitle: String,
     val chapterName: String,
     val onProgress: ((completedPages: Int, totalPages: Int, completedBatches: Int, totalBatches: Int) -> Unit)? = null,
+    /** Fork: lines already translated just before these pages (original to translation), context only. */
+    val previousLines: List<Pair<String, String>> = emptyList(),
 ) {
     companion object {
         val EMPTY = ComicTranslationContext(mangaTitle = "", chapterName = "")

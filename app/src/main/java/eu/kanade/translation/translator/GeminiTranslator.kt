@@ -166,6 +166,8 @@ class GeminiTranslator(
             context = context,
             inputJson = inputJson,
             relevantText = relevantGlossaryText,
+            fromLang = fromLang,
+            toLang = toLang,
         )
         val result = executeGeminiStreamWithFallback(
             systemInstruction = systemInstruction,
@@ -220,7 +222,9 @@ class GeminiTranslator(
         }
 
         val resJson = try {
-            parseComicTranslationResponse(responseText)
+            parseComicTranslationResponseWithTerms(responseText).also { parsed ->
+                learnComicTerms(context, fromLang, toLang, parsed.terms)
+            }.pages
         } catch (_: Exception) {
             val snippet = responseText.take(50).replace("\n", " ")
             throw TranslationProviderException(

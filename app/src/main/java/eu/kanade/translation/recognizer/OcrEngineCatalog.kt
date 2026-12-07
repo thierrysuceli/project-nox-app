@@ -331,6 +331,38 @@ object OcrEngineCatalog {
             ),
             recommendedFor = "Quem roda VLMs locais (Qwen-VL, MangaOCR wrapper) em PC/servidor próprio.",
         ),
+        OcrEngineRatingInfo(
+            type = OcrEngineType.PC_SERVER,
+            title = "Servidor no PC (placa de vídeo)",
+            categoryLabel = "OCR no seu PC — rede local",
+            isLocalOffline = false,
+            overallScore = null,
+            accuracyScore = null,
+            speedScore = null,
+            verticalScore = null,
+            memoryEfficiencyScore = 9.8,
+            costIndependenceScore = 10.0,
+            measurementStatus = "Medido no capítulo de teste: ~0,9 s por página (texto + balões, NVIDIA MX570)",
+            measurementDate = "2026-12",
+            hardwareProfile = "PC com placa NVIDIA (servidor-ocr/servidor.py); balões na placa integrada Intel quando houver",
+            latinSupport = "PP-OCRv6 Small em resolução cheia (mesmo modelo do app, sem reduzir a imagem)",
+            japaneseVerticalSupport = "PP-OCRv6 Small (multi)",
+            koreanSupport = "Leitor coreano PP-OCRv5",
+            chineseSupport = "PP-OCRv6 Small (multi)",
+            pricingSummary = "Gratuito: roda no seu próprio PC",
+            requiresApiKey = false,
+            requiresAccount = false,
+            methodologySummary = "Comparado com o OCR do app no mesmo capítulo: lê as falas pequenas que o app perdia e devolve o contorno exato de cada balão.",
+            pros = listOf(
+                "Lê a página em tamanho cheio: não perde falas pequenas.",
+                "Detecta o contorno real de cada balão (modelo treinado em balões), para o texto caber no lugar certo.",
+                "Se o PC estiver desligado, lê no próprio celular automaticamente.",
+            ),
+            cons = listOf(
+                "Precisa ligar o servidor no PC (Ligar-Servidor-OCR.bat).",
+            ),
+            recommendedFor = "Quem tem PC com placa de vídeo e lê no emulador ou no celular na mesma rede.",
+        ),
     )
 
     fun get(type: OcrEngineType): OcrEngineRatingInfo {

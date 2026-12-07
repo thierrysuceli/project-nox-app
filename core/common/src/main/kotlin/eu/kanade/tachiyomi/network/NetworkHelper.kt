@@ -60,6 +60,12 @@ class NetworkHelper(
         if (preferences.verboseLogging.get()) {
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
+                // Fork: never write API keys to the system log
+                redactHeader("Authorization")
+                redactHeader("x-api-key")
+                redactHeader("x-goog-api-key")
+                redactHeader("Ocp-Apim-Subscription-Key")
+                redactHeader("apikey")
             }
             builder.addNetworkInterceptor(httpLoggingInterceptor)
         }
