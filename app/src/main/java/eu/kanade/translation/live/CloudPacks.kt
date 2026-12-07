@@ -164,7 +164,13 @@ object CloudPacks {
             ?: throw CloudException("Abra o capítulo traduzido uma vez antes de compartilhar")
         val translated = pages.count { it.value.blocks.isNotEmpty() }
         if (translated == 0) throw CloudException("Este capítulo ainda não tem páginas traduzidas")
-        val pack = TranslationPack.encode(pages, pageCount)
+        // patches as WebP (a tenth of the PNG), a bit blurrier if a long chapter is still too big. Never without
+        // them: some text is only erased by its patch, and the original would show through.
+        val pack = withContext(Dispatchers.Default) {
+            listOf(PackImages.QUALITY, PackImages.QUALITY_SMALLER).firstNotNullOfOrNull { quality ->
+                TranslationPack.encode(PackImages.shrink(pages, quality), pageCount).takeIf { it.size <= MAX_PACK_BYTES }
+            }
+        } ?: throw CloudException("Este capítulo é grande demais para a nuvem (limite de 4 MB)")
         val target = url("pacote")
             .addQueryParameter("capitulo", keys.chapter)
             .addQueryParameter("obra", keys.work)
@@ -180,6 +186,9 @@ object CloudPacks {
         call(request(url("pacote").addQueryParameter("id", id).build()).delete().build())
         invalidate(keys.work)
     }
+
+    /** The cloud takes up to 4 MB a pack (the server's limit), with room left for the request itself. */
+    private const val MAX_PACK_BYTES = 3_900_000
 
     // ---- http ----
 

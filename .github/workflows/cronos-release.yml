@@ -1,0 +1,160 @@
+name: Release do Cronos
+
+# Uma tag cronos-v<versão> (ex.: cronos-v0.1.0-alpha.3) compila, assina e publica a release do Cronos.
+# As tags v* continuam sendo do workflow do Project Nox (release.yml).
+on:
+  push:
+    tags:
+      - 'cronos-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compilar o Cronos
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Conferir a versão da tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "$TAG" != "cronos-v${VERSION}" ]]; then
+            echo "A tag $TAG não bate com o versionName ($VERSION) de app/build.gradle.kts" >&2
+            exit 1
+          fi
+          if ! grep -q "^## ${VERSION}\$" CHANGELOG-CRONOS.md; then
+            echo "Falta a seção '## ${VERSION}' no CHANGELOG-CRONOS.md" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Conferir a chave de assinatura
+        env:
+          storeFileBase64: ${{ secrets.storeFileBase64 }}
+          storePassword: ${{ secrets.storePassword }}
+          keyAlias: ${{ secrets.keyAlias }}
+          keyPassword: ${{ secrets.keyPassword }}
+        shell: bash
+        run: |
+          if [[ -z "${storeFileBase64}" || -z "${storePassword}" || -z "${keyAlias}" || -z "${keyPassword}" ]]; then
+            echo "Configure os secrets storeFileBase64, storePassword, keyAlias e keyPassword (veja chave-cronos/LEIA-ME.txt)." >&2
+            exit 1
+          fi
+
+      - name: Configurar JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+
+      # Sem -Penable-updater e sem -Pinclude-telemetry: o Cronos não procura atualização do Nox
+      # nem envia dados para o Firebase do Nox.
+      - name: Compilar a release assinada
+        env:
+          MIHON_GITHUB_RELEASE: "true"
+          storeFileBase64: ${{ secrets.storeFileBase64 }}
+          storePassword: ${{ secrets.storePassword }}
+          keyAlias: ${{ secrets.keyAlias }}
+          keyPassword: ${{ secrets.keyPassword }}
+        run: ./gradlew assembleRelease
+
+      - name: Preparar os APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          OUT=app/build/outputs/apk/release
+          cp "$OUT/app-arm64-v8a-release.apk"   "Cronos-${VERSION}-arm64-v8a.apk"
+          cp "$OUT/app-armeabi-v7a-release.apk" "Cronos-${VERSION}-armeabi-v7a.apk"
+          cp "$OUT/app-x86_64-release.apk"      "Cronos-${VERSION}-x86_64.apk"
+          cp "$OUT/app-universal-release.apk"   "Cronos-${VERSION}-universal.apk"
+          sha256sum Cronos-*.apk > SHA256SUMS.txt
+
+      - name: Guardar os APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cronos-release
+          path: |
+            Cronos-*.apk
+            SHA256SUMS.txt
+
+      - name: Guardar o mapping do R8
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mapping-Cronos-${{ steps.version.outputs.version }}
+          path: app/build/outputs/mapping/release
+
+  release:
+    name: Publicar a release
+    runs-on: ubuntu-24.04
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Baixar os APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cronos-release
+
+      - name: Montar as notas da versão
+        id: notes
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            awk -v version="$VERSION" '
+              $0 == "## " version {found=1; next}
+              found && /^## / {exit}
+              found {print}
+            ' CHANGELOG-CRONOS.md
+            echo
+            echo "### Download"
+            echo
+            echo "| Arquivo | Para | SHA-256 |"
+            echo "|---|---|---|"
+            for f in Cronos-*.apk; do
+              case "$f" in
+                *arm64-v8a*) desc="A maioria dos celulares (recomendado)";;
+                *armeabi-v7a*) desc="Celulares antigos de 32 bits";;
+                *x86_64*) desc="Emuladores e Chromebooks";;
+                *universal*) desc="Qualquer aparelho (maior)";;
+              esac
+              echo "| \`$f\` | $desc | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+            done
+          } > RELEASE_NOTES.md
+          if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Publicar
+        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Cronos ${{ needs.build.outputs.version }}
+          body_path: RELEASE_NOTES.md
+          files: |
+            Cronos-*.apk
+            SHA256SUMS.txt
+          draft: false
+          prerelease: ${{ steps.notes.outputs.prerelease }}
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -27,12 +27,11 @@ class AppUpdateChecker {
     }
 }
 
-// Stable and preview builds must never query upstream release channels; updates
-// are fetched strictly from the official Project Nox repository.
-const val GITHUB_REPO = "ProjectNox-org/project-nox-app"
+// Cronos: releases live in the Cronos repository, tagged cronos-v<version> (the updater is not built in).
+const val GITHUB_REPO = "thierrysuceli/project-nox-app"
 
 val RELEASE_TAG: String by lazy {
-    "v${BuildConfig.VERSION_NAME}"
+    "cronos-v${BuildConfig.VERSION_NAME}"
 }
 
 val RELEASE_URL = "https://github.com/$GITHUB_REPO/releases/tag/$RELEASE_TAG"

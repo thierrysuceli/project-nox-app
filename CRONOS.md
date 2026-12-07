@@ -33,10 +33,16 @@ O Cronos é um fork **não oficial** do [Project Nox](https://github.com/Project
 
 ### 2. App no celular (Android)
 
-1. Instale o APK da página de releases deste repositório.
+1. Instale o APK da [página de releases](https://github.com/thierrysuceli/project-nox-app/releases) deste repositório.
+   - Para a maioria dos celulares, use o arquivo `Cronos-<versão>-arm64-v8a.apk`.
    - Ele instala ao lado do Nox oficial, sem substituí-lo.
+   - Quem tem a alpha 1 ou a alpha 2: a partir da 0.1.0-alpha.3 o app tem identificador próprio e instala como um app novo. Faça um backup na versão antiga (Mais → Backup e restauração) e restaure na nova. Depois, a versão antiga pode ser desinstalada.
 2. No app, vá em Configurações → Tradução → OCR e escolha "Servidor no PC".
 3. Toque em "Procurar servidor no Wi-Fi" e digite a senha que aparece na janela do servidor.
+
+## Versões
+
+Cada versão tem uma tag `cronos-v<versão>` e uma release com os APKs assinados. O que mudou em cada uma está no [CHANGELOG-CRONOS.md](CHANGELOG-CRONOS.md).
 
 ## Licença
 

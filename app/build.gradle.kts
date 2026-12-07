@@ -42,10 +42,11 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "org.projectnox.nox"
+        // Cronos: own app id, version and signing key (see CHANGELOG-CRONOS.md). versionCode goes up by 1 per release.
+        applicationId = "io.github.thierrysuceli.cronos"
 
-        versionCode = 21
-        versionName = "0.3.1"
+        versionCode = 3
+        versionName = "0.1.0-alpha.3"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")

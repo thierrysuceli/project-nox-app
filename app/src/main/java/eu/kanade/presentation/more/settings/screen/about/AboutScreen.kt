@@ -32,6 +32,7 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
+import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.util.CrashLogUtil
@@ -167,7 +168,7 @@ object AboutScreen : Screen() {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.report_issue),
                         onPreferenceClick = {
-                            uriHandler.openUri("https://github.com/ProjectNox-org/project-nox-app/issues/new?template=01_bug_report.yml")
+                            uriHandler.openUri("https://github.com/$GITHUB_REPO/issues/new?template=01_bug_report.yml")
                         },
                     )
                 }
@@ -176,7 +177,7 @@ object AboutScreen : Screen() {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.suggest_improvement),
                         onPreferenceClick = {
-                            uriHandler.openUri("https://github.com/ProjectNox-org/project-nox-app/issues/new?template=02_improvement.yml")
+                            uriHandler.openUri("https://github.com/$GITHUB_REPO/issues/new?template=02_improvement.yml")
                         },
                     )
                 }
@@ -185,7 +186,7 @@ object AboutScreen : Screen() {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.privacy_policy),
                         onPreferenceClick = {
-                            uriHandler.openUri("https://github.com/ProjectNox-org/project-nox-app/blob/main/PRIVACY.md")
+                            uriHandler.openUri("https://github.com/$GITHUB_REPO/blob/cronos-alpha/PRIVACY.md")
                         },
                     )
                 }
@@ -245,15 +246,8 @@ object AboutScreen : Screen() {
                 }
             }
             else -> {
-                val releaseChannel = if (
-                    BuildConfig.VERSION_NAME.startsWith("0.3.") ||
-                    BuildConfig.VERSION_NAME.contains("beta", ignoreCase = true)
-                ) {
-                    "Beta"
-                } else {
-                    "Stable"
-                }
-                "$releaseChannel ${BuildConfig.VERSION_NAME}".let {
+                // Cronos: the version says its stage (e.g. 0.1.0-alpha.3)
+                "Cronos ${BuildConfig.VERSION_NAME}".let {
                     if (withBuildDate) {
                         "$it (${getFormattedBuildTime()})"
                     } else {
