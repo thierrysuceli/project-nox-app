@@ -128,6 +128,15 @@ internal class HttpPageLoader(
     }
 
     /**
+     * Fork: starts loading [page] without changing what the reader is loading around the page being read
+     * (live translation of the whole chapter needs pages far from it).
+     */
+    fun loadQuietly(page: ReaderPage) {
+        if (page.status is Page.State.Error) page.status = Page.State.Queue
+        launchLoadOnce(page)
+    }
+
+    /**
      * Retries a page. This method is only called from user interaction on the viewer.
      */
     override fun retryPage(page: ReaderPage) {

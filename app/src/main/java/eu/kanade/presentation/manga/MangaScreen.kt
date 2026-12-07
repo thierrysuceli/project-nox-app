@@ -34,6 +34,7 @@ import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1092,8 +1093,16 @@ private fun LazyListScope.sharedChapterItems(
                 } else {
                     item.chapter.name
                 }
+                val wholeProgress by eu.kanade.translation.live.WholeChapterTranslations.progress.collectAsState()
                 MangaChapterListItem(
                     onLiveTranslateClick = if (canLiveTranslate && !isAnyChapterSelected) openLive else null,
+                    onLiveTranslateWhole = {
+                        eu.kanade.translation.live.WholeChapterTranslations.start(manga, item.chapter)
+                    },
+                    liveTranslateProgress = wholeProgress[item.chapter.id],
+                    onLiveTranslateStop = {
+                        eu.kanade.translation.live.WholeChapterTranslations.stop(item.chapter.id)
+                    },
                     // Fork: translations shared in the cloud for this chapter
                     cloudSlot = if (canLiveTranslate && !isAnyChapterSelected) {
                         {

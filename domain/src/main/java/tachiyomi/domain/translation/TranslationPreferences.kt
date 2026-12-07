@@ -30,6 +30,9 @@ class TranslationPreferences(
     /** Fork: translate online chapters page by page while reading, without downloading them first. */
     fun liveTranslateOnline() = preferenceStore.getBoolean("nox_live_translate_online", false)
 
+    /** Fork: live translation does every page of the chapter, not only the ones near the page being read. */
+    fun liveTranslateWholeChapter() = preferenceStore.getBoolean("cronos_live_translate_whole_chapter", false)
+
     /** Fork: stylized sound effects/logos keep the original art; the translation shows as a small caption. */
     fun keepStylizedOriginal() = preferenceStore.getBoolean("nox_keep_stylized_original", true)
 

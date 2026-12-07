@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -90,7 +91,10 @@ fun ChapterCloudControl(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val hasLocal = remember(localFile, localCheck) { localFile.exists() }
+    // a chapter translated from the list shows its upload cloud as soon as its first page is saved
+    val whole by eu.kanade.translation.live.WholeChapterTranslations.progress.collectAsState()
+    val wholeDone = whole[chapterId]?.done
+    val hasLocal = remember(localFile, localCheck, wholeDone) { localFile.exists() }
     if (versions == 0 && !hasLocal) return
 
     Box(
@@ -153,6 +157,16 @@ private fun ChapterCloudDialog(
     var reload by remember { mutableIntStateOf(0) }
     var nickname by remember { mutableStateOf(preferences.cloudPacksNickname().get()) }
     val hasLocal = remember(reload) { localFile.exists() }
+    // pages translated on this phone and the chapter's page count (null until read)
+    var localPages by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    LaunchedEffect(reload) {
+        localPages = withContext(Dispatchers.IO) {
+            if (!localFile.exists()) return@withContext null
+            val done = LiveTranslationCache.read(localFile)?.size ?: 0
+            val total = runCatching { LiveTranslationCache.pageCountFile(localFile).readText().trim().toInt() }.getOrNull()
+            done to total
+        }
+    }
 
     LaunchedEffect(reload) {
         versions = null
@@ -224,6 +238,32 @@ private fun ChapterCloudDialog(
                     }
                 }
                 HorizontalDivider()
+                localPages?.let { (done, total) ->
+                    Text(
+                        text = "Neste celular: $done${total?.let { " de $it" } ?: ""} páginas traduzidas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val complete = localPages?.let { (done, total) -> total != null && done >= total } == true
+                if (!complete) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            act {
+                                withContext(Dispatchers.IO) {
+                                    localFile.parentFile?.mkdirs()
+                                    LiveTranslationCache.wholeChapterFile(localFile).writeText("1")
+                                }
+                                onDismiss()
+                                onOpenLive()
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Outlined.Translate, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                        Text("Traduzir o capítulo inteiro")
+                    }
+                }
                 if (hasLocal) {
                     if (preferences.cloudPacksNickname().get().isBlank()) {
                         OutlinedTextField(
@@ -251,7 +291,7 @@ private fun ChapterCloudDialog(
                     }
                 } else {
                     Text(
-                        "Para compartilhar, leia o capítulo traduzindo ao vivo antes.",
+                        "Para compartilhar, traduza o capítulo antes.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

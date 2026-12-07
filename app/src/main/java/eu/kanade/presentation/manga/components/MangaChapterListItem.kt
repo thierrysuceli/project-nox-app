@@ -86,6 +86,10 @@ fun MangaChapterListItem(
     fillermark: Boolean = false,
     // Fork: read online with real-time translation
     onLiveTranslateClick: (() -> Unit)? = null,
+    // Fork: translate the whole chapter from the list (held button), its progress and stopping it
+    onLiveTranslateWhole: (() -> Unit)? = null,
+    liveTranslateProgress: eu.kanade.translation.live.LiveProgress? = null,
+    onLiveTranslateStop: (() -> Unit)? = null,
     // Fork: cloud translations of the chapter (shared/available), drawn before the live button
     cloudSlot: (@Composable () -> Unit)? = null,
     previewUrl: String? = null,
@@ -281,6 +285,9 @@ fun MangaChapterListItem(
                 ChapterLiveTranslateButton(
                     onClick = onLiveTranslateClick,
                     modifier = Modifier.padding(start = 4.dp),
+                    onTranslateWhole = onLiveTranslateWhole,
+                    progress = liveTranslateProgress,
+                    onStop = onLiveTranslateStop,
                 )
             }
             ChapterDownloadIndicator(

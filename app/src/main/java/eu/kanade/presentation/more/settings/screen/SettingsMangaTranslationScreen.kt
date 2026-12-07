@@ -323,6 +323,11 @@ object SettingsMangaTranslationScreen : SearchableSettings {
                     subtitle = "Todo capítulo online em outra língua abre traduzindo ao vivo, sem precisar do botão no capítulo",
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.liveTranslateWholeChapter(),
+                    title = "Traduzir o capítulo inteiro",
+                    subtitle = "Ao ler traduzindo ao vivo, traduz todas as páginas do capítulo de uma vez, não só as próximas. Bom para compartilhar na nuvem",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = translationPreferences.keepStylizedOriginal(),
                     title = "Manter efeitos e logos originais",
                     subtitle = "Onomatopeias e letras estilizadas ficam como no desenho, com a tradução numa legenda pequena ao lado",

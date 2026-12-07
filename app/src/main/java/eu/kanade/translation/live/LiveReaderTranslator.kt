@@ -48,8 +48,9 @@ import java.util.concurrent.ConcurrentHashMap
  * it is read (PC server or phone OCR), fitted to its balloons, translated and drawn over the page. Pages near
  * the one being read go first. Results are kept per chapter, so reopening the chapter costs nothing.
  *
- * Only pages near the one being read are translated (a long chapter is not translated all at once), work
- * pauses while the reader is in the background, and closing the reader or changing chapter cancels it.
+ * Only pages near the one being read are translated (a long chapter is not translated all at once) unless
+ * the whole chapter was asked for; work pauses while the reader is in the background, and closing the reader
+ * or changing chapter cancels it.
  */
 class LiveReaderTranslator(
     private val context: Context,
@@ -58,8 +59,15 @@ class LiveReaderTranslator(
     private val translationManager: TranslationManager = Injekt.get(),
     private val preferences: TranslationPreferences = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
+    /** Fork: translating a chapter from the chapter list, with no reader open ([WholeChapterTranslations]). */
+    private val background: Boolean = false,
 ) {
     private var session: Session? = null
+
+    private val _progress = MutableStateFlow<LiveProgress?>(null)
+
+    /** Fork: how far the current chapter is (pages done, failed, total, whether the work ended). */
+    val progress: StateFlow<LiveProgress?> = _progress.asStateFlow()
 
     private val _waitingPage = MutableStateFlow<Int?>(null)
 
@@ -85,17 +93,19 @@ class LiveReaderTranslator(
      * Starts translating [chapter] if it is an online chapter; downloaded chapters use their saved translation.
      * [forced] = the reader was opened with the chapter's live-translate button (otherwise the "always" setting).
      */
-    fun attach(chapter: ReaderChapter, manga: Manga, forced: Boolean = false) {
+    fun attach(chapter: ReaderChapter, manga: Manga, forced: Boolean = false, whole: Boolean = false) {
         val chapterId = chapter.chapter.id ?: return
         val pages = chapter.pages ?: return
-        if (chapter.pageLoader !is HttpPageLoader || !(forced || preferences.liveTranslateOnline().get())) {
+        // Fork: the reader takes over a chapter being translated from the chapter list, and keeps doing all of it
+        val takenOver = !background && WholeChapterTranslations.takeOver(chapterId)
+        if (chapter.pageLoader !is HttpPageLoader || !(forced || takenOver || preferences.liveTranslateOnline().get())) {
             stop()
             return
         }
         val current = session
         if (current != null && current.chapterId == chapterId && current.pages === pages) return
         current?.cancel()
-        session = Session(chapterId, chapter, pages, manga).also { it.start() }
+        session = Session(chapterId, chapter, pages, manga, whole || takenOver).also { it.start() }
     }
 
     fun onPageSelected(page: ReaderPage) {
@@ -107,6 +117,7 @@ class LiveReaderTranslator(
         session?.cancel()
         session = null
         _waitingPage.value = null
+        _progress.value = null
     }
 
     private inner class Session(
@@ -114,6 +125,7 @@ class LiveReaderTranslator(
         val chapter: ReaderChapter,
         val pages: List<ReaderPage>,
         val manga: Manga,
+        private val askedWhole: Boolean,
     ) {
         val focus = MutableStateFlow(chapter.requestedPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
         private val lock = Any()
@@ -133,6 +145,9 @@ class LiveReaderTranslator(
         /** Fork: limits the pages polling the server for a refined layout at the same time. */
         private val refineSlots = Semaphore(LiveRefinement.MAX_CONCURRENT)
 
+        /** Fork: every page of the chapter, not only the ones near the page being read (setting or cloud dialog). */
+        @Volatile private var wholeChapter = false
+
         /** Page the reader is held on until it is translated (the page the chapter opened at). */
         @Volatile private var waitIndex: Int? = null
 
@@ -145,6 +160,8 @@ class LiveReaderTranslator(
                 val fromLang = TextRecognizerLanguage.fromPref(preferences.translateFromLanguage(), source?.lang)
                 val toLang = TextTranslatorLanguage.fromPref(preferences.translateToLanguage())
                 val cacheFile = LiveTranslationCache.file(context, chapterId, fromLang, toLang)
+                val wholeMarker = LiveTranslationCache.wholeChapterFile(cacheFile)
+                wholeChapter = askedWhole || preferences.liveTranslateWholeChapter().get() || wholeMarker.exists()
                 // Fork: a version picked in the cloud dialog replaces what was translated here before
                 swapInChosenPack(cacheFile)
                 if (results.isEmpty()) restore(cacheFile)
@@ -163,6 +180,7 @@ class LiveReaderTranslator(
                         save(cacheFile)
                     }
                 }
+                report()
                 val usePcServer = OcrEngineType.fromPref(preferences.ocrEngine()) == OcrEngineType.PC_SERVER
                 if (waitIndex == null && !resumedOnce) {
                     resumedOnce = true
@@ -189,9 +207,11 @@ class LiveReaderTranslator(
                                     withTimeoutOrNull(FIRST_PAGE_HEAD_START_MS) { while (results.isEmpty()) delay(100) }
                                 }
                                 work(fromLang, toLang, pcServer, cacheFile, refinements)
+                                if (allSettled()) wholeMarker.delete() // the whole chapter was asked for and is done
                             }
                         }
                     }
+                    report(finished = true)
                 } finally {
                     withContext(NonCancellable) { pcServer?.release() }
                 }
@@ -230,6 +250,14 @@ class LiveReaderTranslator(
                 results[index] = translation
                 if (translation.blocks.isNotEmpty()) show(pages[index], translation)
             }
+            report()
+        }
+
+        /** Fork: publishes how far this chapter is, for the chapter list's counter. */
+        private fun report(finished: Boolean = false) {
+            if (session !== this) return
+            val failedCount = synchronized(lock) { failed.size }
+            _progress.value = LiveProgress(results.size, failedCount, pages.size, finished)
         }
 
         private suspend fun work(
@@ -245,6 +273,10 @@ class LiveReaderTranslator(
                     if (allSettled()) return
                     delay(IDLE_RETRY_MS) // nothing left near the page being read: wait for the reader to move on
                     continue
+                }
+                // Fork: far pages the reader isn't loading are fetched here when the whole chapter is wanted
+                if (wholeChapter && (page.status == Page.State.Queue || page.status is Page.State.Error)) {
+                    (chapter.pageLoader as? HttpPageLoader)?.loadQuietly(page)
                 }
                 val ready = withTimeoutOrNull(WAIT_FOR_IMAGE_MS) {
                     page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
@@ -269,6 +301,7 @@ class LiveReaderTranslator(
                 } catch (e: Throwable) {
                     logcat(LogPriority.WARN, e) { "Live translation failed for page ${page.index}" }
                     release(page.index, failed = true)
+                    report()
                     settleWait(page.index)
                     continue
                 }
@@ -280,6 +313,7 @@ class LiveReaderTranslator(
                     show(pages[index], translation)
                 }
                 save(cacheFile)
+                report()
                 // Fork: the server is finishing a better layout for this page: fetch it and swap it in silently
                 val refineId = done.result.refineId
                 val kept = done.keptFile
@@ -395,6 +429,7 @@ class LiveReaderTranslator(
 
         /** The page is still near the one being read (refining a page left far behind is wasted work). */
         private fun stillWanted(index: Int): Boolean {
+            if (wholeChapter) return true
             val at = focus.value
             return index in (at - REFINE_KEEP_BEHIND)..(at + PAGES_AHEAD)
         }
@@ -498,8 +533,12 @@ class LiveReaderTranslator(
         private fun claimNext(): ReaderPage? = synchronized(lock) {
             if (pages.isEmpty()) return null
             val start = focus.value.coerceIn(0, pages.lastIndex)
-            val order = (start..minOf(pages.lastIndex, start + PAGES_AHEAD)) +
-                (start - 1 downTo maxOf(0, start - PAGES_BEHIND))
+            val order = if (wholeChapter) {
+                (start..pages.lastIndex) + (start - 1 downTo 0)
+            } else {
+                (start..minOf(pages.lastIndex, start + PAGES_AHEAD)) +
+                    (start - 1 downTo maxOf(0, start - PAGES_BEHIND))
+            }
             val pending = order.filter { it !in claimed && it !in failed && !results.containsKey(it) }
             if (pending.isEmpty()) return null
             val pick = pending.firstOrNull { pages[it].status == Page.State.Ready } ?: pending.first()
@@ -610,3 +649,6 @@ class LiveReaderTranslator(
         const val CONTEXT_LINES = 24
     }
 }
+
+/** Fork: pages of a chapter done (translated or without text), failed and in all; [finished] once the work ended. */
+data class LiveProgress(val done: Int, val failed: Int, val total: Int, val finished: Boolean = false)

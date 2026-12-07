@@ -43,6 +43,9 @@ internal object LiveTranslationCache {
     /** A pack picked in the cloud dialog, swapped in when the chapter opens (its page count is known then). */
     fun chosenPackFile(json: File): File = File(json.path.removeSuffix(".json") + ".escolhido.gz")
 
+    /** Asked from the cloud dialog: translate every page of this chapter the next time it opens. */
+    fun wholeChapterFile(json: File): File = File(json.path.removeSuffix(".json") + ".inteiro")
+
     fun read(json: File): Map<String, PageTranslation>? = runCatching {
         Json.decodeFromString<Map<String, PageTranslation>>(json.readText())
     }.getOrNull()
