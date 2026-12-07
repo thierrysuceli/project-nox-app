@@ -86,6 +86,8 @@ fun MangaChapterListItem(
     fillermark: Boolean = false,
     // Fork: read online with real-time translation
     onLiveTranslateClick: (() -> Unit)? = null,
+    // Fork: cloud translations of the chapter (shared/available), drawn before the live button
+    cloudSlot: (@Composable () -> Unit)? = null,
     previewUrl: String? = null,
     summary: String? = null,
     modifier: Modifier = Modifier,
@@ -274,6 +276,7 @@ fun MangaChapterListItem(
                     onClick = { onTranslationClick.invoke(it) },
                 )
             }
+            if (cloudSlot != null && downloadStateProvider() != Download.State.DOWNLOADED) cloudSlot()
             if (onLiveTranslateClick != null && downloadStateProvider() != Download.State.DOWNLOADED) {
                 ChapterLiveTranslateButton(
                     onClick = onLiveTranslateClick,

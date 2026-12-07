@@ -1077,16 +1077,32 @@ private fun LazyListScope.sharedChapterItems(
                     !isAnime && !isNovel && !manga.isLocal() &&
                         eu.kanade.translation.live.LiveTranslateAvailability.canLiveTranslate(manga)
                 }
+                val openLive: () -> Unit = {
+                    liveContext.startActivity(
+                        eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(
+                            liveContext,
+                            item.chapter.mangaId,
+                            item.chapter.id,
+                            liveTranslate = true,
+                        ),
+                    )
+                }
+                val chapterTitle = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
+                    stringResource(MR.strings.display_mode_chapter, formatChapterNumber(item.chapter.chapterNumber))
+                } else {
+                    item.chapter.name
+                }
                 MangaChapterListItem(
-                    onLiveTranslateClick = if (canLiveTranslate && !isAnyChapterSelected) {
+                    onLiveTranslateClick = if (canLiveTranslate && !isAnyChapterSelected) openLive else null,
+                    // Fork: translations shared in the cloud for this chapter
+                    cloudSlot = if (canLiveTranslate && !isAnyChapterSelected) {
                         {
-                            liveContext.startActivity(
-                                eu.kanade.tachiyomi.ui.reader.ReaderActivity.newIntent(
-                                    liveContext,
-                                    item.chapter.mangaId,
-                                    item.chapter.id,
-                                    liveTranslate = true,
-                                ),
+                            eu.kanade.presentation.manga.components.ChapterCloudControl(
+                                manga = manga,
+                                chapterId = item.chapter.id,
+                                chapterUrl = item.chapter.url,
+                                chapterTitle = chapterTitle,
+                                onOpenLive = openLive,
                             )
                         }
                     } else {

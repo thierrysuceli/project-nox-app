@@ -144,8 +144,26 @@ class LiveReaderTranslator(
                 val source = sourceManager.get(manga.source)
                 val fromLang = TextRecognizerLanguage.fromPref(preferences.translateFromLanguage(), source?.lang)
                 val toLang = TextTranslatorLanguage.fromPref(preferences.translateToLanguage())
-                val cacheFile = File(context.cacheDir, "$CACHE_DIR/$chapterId-${fromLang.name}-${toLang.name}.json")
+                val cacheFile = LiveTranslationCache.file(context, chapterId, fromLang, toLang)
+                // Fork: a version picked in the cloud dialog replaces what was translated here before
+                swapInChosenPack(cacheFile)
                 if (results.isEmpty()) restore(cacheFile)
+                // Fork: nothing here yet: someone may have shared this chapter already (no OCR, no translation)
+                if (results.isEmpty() && CloudPacks.configured()) {
+                    val pack = runCatching {
+                        val key = CloudPacks.keysFor(manga, chapter.chapter.url).chapter
+                        CloudPacks.downloadBest(key)?.let { TranslationPack.decode(it, pages.size) }
+                    }.onFailure {
+                        if (it is CancellationException) throw it
+                        logcat(LogPriority.WARN, it) { "Cloud pack download failed" }
+                    }.getOrNull()
+                    if (pack != null && results.isEmpty()) {
+                        logcat(LogPriority.INFO) { "Cloud pack found: ${pack.size} pages" }
+                        load(pack)
+                        save(cacheFile)
+                    }
+                }
+                val usePcServer = OcrEngineType.fromPref(preferences.ocrEngine()) == OcrEngineType.PC_SERVER
                 if (waitIndex == null && !resumedOnce) {
                     resumedOnce = true
                     val first = focus.value
@@ -154,7 +172,7 @@ class LiveReaderTranslator(
                         _waitingPage.value = first + 1
                     }
                 }
-                val pcServer = if (OcrEngineType.fromPref(preferences.ocrEngine()) == OcrEngineType.PC_SERVER) {
+                val pcServer = if (usePcServer) {
                     PcServerOcrEngine(context, fromLang, preferences)
                 } else {
                     null
@@ -201,6 +219,11 @@ class LiveReaderTranslator(
             val saved = runCatching {
                 Json.decodeFromString<Map<String, PageTranslation>>(cacheFile.readText())
             }.getOrNull() ?: return
+            load(saved)
+        }
+
+        /** Shows saved results (page index as text -> result) as if they had just been translated. */
+        private suspend fun load(saved: Map<String, PageTranslation>) {
             for ((key, translation) in saved) {
                 val index = key.toIntOrNull()?.takeIf { it in pages.indices } ?: continue
                 synchronized(lock) { own[index] = translation }
@@ -502,6 +525,23 @@ class LiveReaderTranslator(
             }
         }
 
+        /** Fork: the cloud version picked for this chapter, if any, becomes its translation here. */
+        private suspend fun swapInChosenPack(cacheFile: File) {
+            val chosen = LiveTranslationCache.chosenPackFile(cacheFile)
+            if (!chosen.exists()) return
+            val pack = runCatching { TranslationPack.decode(chosen.readBytes(), pages.size) }.getOrNull()
+            chosen.delete()
+            if (pack == null) return
+            synchronized(lock) {
+                own.clear()
+                incoming.clear()
+                sentBefore.clear()
+            }
+            results.clear()
+            load(pack)
+            save(cacheFile)
+        }
+
         private val fileLock = Any()
 
         /** Writes a temp file and swaps it in, so a crash or a read mid-write never sees half a file. */
@@ -516,6 +556,8 @@ class LiveReaderTranslator(
                         cacheFile.delete()
                         tmp.renameTo(cacheFile)
                     }
+                    // Fork: the chapter's page count, needed to share it as a pack from the chapter list
+                    LiveTranslationCache.pageCountFile(cacheFile).writeText(pages.size.toString())
                 }
             }
         }
@@ -556,7 +598,6 @@ class LiveReaderTranslator(
 
     private companion object {
         private const val FIRST_PAGE_HEAD_START_MS = 4_000L
-        const val CACHE_DIR = "nox_live_translations"
         const val PAGES_DIR = "nox_live_pages"
         const val PC_SERVER_WORKERS = 3
         const val WAIT_FOR_IMAGE_MS = 5_000L

@@ -148,6 +148,7 @@ object SettingsMangaTranslationScreen : SearchableSettings {
                 onOpenTutorial = { tutorialGuide = it },
             ),
             getPrimaryAutomationAndLookGroup(translationPreferences),
+            getCloudPacksGroup(translationPreferences),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(ATMR.strings.pref_translation_advanced_entry),
                 subtitle = stringResource(ATMR.strings.pref_translation_advanced_entry_sub),
@@ -274,6 +275,33 @@ object SettingsMangaTranslationScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_engine),
             preferenceItems = items.toImmutableList(),
+        )
+    }
+
+    /** Fork: translation packs shared through the cloud (cronos-nuvem). */
+    @Composable
+    private fun getCloudPacksGroup(
+        translationPreferences: TranslationPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = "Traduções na nuvem",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = translationPreferences.cloudPacksUrl(),
+                    title = "Endereço da nuvem",
+                    subtitle = "%s\nCapítulos que alguém já traduziu abrem na hora, sem OCR nem IA",
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = translationPreferences.cloudPacksPassword(),
+                    title = "Senha da nuvem",
+                    subtitle = "Passada pelos desenvolvedores",
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = translationPreferences.cloudPacksNickname(),
+                    title = "Seu apelido",
+                    subtitle = "%s\nAparece nas traduções que você compartilhar",
+                ),
+            ),
         )
     }
 

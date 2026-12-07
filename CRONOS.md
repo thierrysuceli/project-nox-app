@@ -14,6 +14,11 @@ O Cronos é um fork **não oficial** do [Project Nox](https://github.com/Project
 - **Diagramação:** o texto segue o formato do balão, com cor, contorno e degradê da letra original e fonte diferente para grito, narração e onomatopeia.
 - **Logos e títulos difíceis de apagar** ficam como estão, com a tradução numa legenda pequena.
 - **Opção experimental** "Mesclar letra com o desenho", desligada por padrão.
+- **Traduções na nuvem:** um capítulo traduzido vira um pacote pequeno, só com texto, posições e retalhos de limpeza, que outras pessoas baixam em vez de traduzir de novo.
+  - Um ícone de nuvem marca os capítulos que já têm tradução compartilhada.
+  - Se houver mais de uma versão, você escolhe de quem usar.
+  - Quem compartilha escolhe um apelido e pode remover a própria versão.
+  - Por enquanto a nuvem é fechada: o endereço e a senha ficam com os testadores. Preencha em Configurações → Tradução → Traduções na nuvem.
 
 ## Como testar
 

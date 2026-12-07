@@ -130,6 +130,16 @@ class TranslationPreferences(
     fun ocrPcServerKey() = preferenceStore.getString("ocr_pc_server_key", "")
 
     fun ocrPcServerChannel() = preferenceStore.getString("ocr_pc_server_channel", "")
+
+    // Fork: translation packs in the cloud (Cronos API on Vercel + Supabase): address, password, the nickname
+    // shown on what this phone shares, and a random token that marks this phone's uploads (to remove them).
+    fun cloudPacksUrl() = preferenceStore.getString("cloud_packs_url", "")
+
+    fun cloudPacksPassword() = preferenceStore.getString("cloud_packs_password", "")
+
+    fun cloudPacksNickname() = preferenceStore.getString("cloud_packs_nickname", "")
+
+    fun cloudPacksAuthorToken() = preferenceStore.getString("cloud_packs_author_token", "")
     fun ocrCustomModel() = preferenceStore.getString("ocr_custom_model", "gpt-4o-mini")
 
     // Extended Translator API preferences
