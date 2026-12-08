@@ -45,7 +45,12 @@ object BalloonTextShaper {
             val r = contourRightFractions[0].coerceIn((l + 0.08f).coerceAtMost(1f), 1f)
             return SliceSpan(l, r)
         }
-        val pos = yFraction.coerceIn(0f, 1f) * (n - 1)
+        // EXP "slice": slices are sampled at their centres ((i + 0.5) / n), so read them back the same way
+        val pos = if (CronosExp.on("slice")) {
+            (yFraction.coerceIn(0f, 1f) * n - 0.5f).coerceIn(0f, (n - 1).toFloat())
+        } else {
+            yFraction.coerceIn(0f, 1f) * (n - 1)
+        }
         val lo = floor(pos).toInt().coerceIn(0, n - 1)
         val hi = (lo + 1).toInt().coerceIn(0, n - 1)
         val t = pos - lo
@@ -123,6 +128,10 @@ object BalloonTextShaper {
         horizontalPaddingPx: Float = 4f,
         measureLineHeight: ((fontSizePx: Float, lineHeightPx: Float) -> Float)? = null,
         allowWordSplit: Boolean = true,
+        // Experimental (cronos-exp): vertical centre of the ORIGINAL text as a fraction of the box height. The
+        // original letterer already centred the text in the balloon's usable area; when given, it replaces the
+        // contour-derived "visual centre". The contour stays the wall: every line still has to fit its band.
+        anchorYFraction: Float? = null,
         measureWidth: (sample: String, fontSizePx: Float) -> Float,
     ): ShapedResult {
         val cleaned = text.replace(Regex("\\s+"), " ").trim()
@@ -162,7 +171,8 @@ object BalloonTextShaper {
         val descenderReserve = (loBound * 0.18f).coerceIn(1.5f, 6f)
         val vertPad = maxOf(baseVertPad, descenderReserve)
         val usableHeightPx = (boxHeightPx - 2f * vertPad).coerceAtLeast(1f)
-        val visualCenterY = computeVisualCenterYFraction(contourLeftFractions, contourRightFractions)
+        val visualCenterY = anchorYFraction?.takeIf { it.isFinite() }?.coerceIn(0.15f, 0.85f)
+            ?: computeVisualCenterYFraction(contourLeftFractions, contourRightFractions)
 
         fun resolveLineHeight(fontPx: Float, leading: Float): Float {
             val nominal = fontPx * leading

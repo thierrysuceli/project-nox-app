@@ -41,6 +41,9 @@ class WebtoonTranslationsView : AbstractComposeView {
     private val font: TranslationFont
     private val fontFamily: FontFamily
     private val editor: TranslationPageEditor?
+
+    // EXPERIMENTAL (cronos-exp): page identity for the debug-only CronosFit dump (null in release builds)
+    private val debugPageInfo: CronosFitPageInfo?
     private var refreshRevision by mutableStateOf(0)
     private var editingBlockIndexState by mutableStateOf<Int?>(null)
 
@@ -75,6 +78,7 @@ class WebtoonTranslationsView : AbstractComposeView {
         translationState = PageTranslation.EMPTY
         font = TranslationFont.ANIME_ACE
         editor = null
+        debugPageInfo = null
         fontFamily = Font(resId = font.res, weight = FontWeight.Bold).toFontFamily()
     }
 
@@ -85,10 +89,12 @@ class WebtoonTranslationsView : AbstractComposeView {
         translation: PageTranslation,
         font: TranslationFont? = null,
         editor: TranslationPageEditor? = null,
+        debugPageInfo: CronosFitPageInfo? = null,
     ) : super(context, attrs, defStyleAttr) {
         translationState = translation
         this.font = font ?: TranslationFont.ANIME_ACE
         this.editor = editor
+        this.debugPageInfo = debugPageInfo
         fontFamily = Font(resId = this.font.res, weight = FontWeight.Bold).toFontFamily()
     }
 
@@ -198,6 +204,8 @@ class WebtoonTranslationsView : AbstractComposeView {
                     contourLeftOverride = resolved?.contourLeftFractions,
                     contourRightOverride = resolved?.contourRightFractions,
                     onLongClick = onEdit?.let { { it(index) } },
+                    debugPageInfo = debugPageInfo,
+                    debugBlockIndex = index,
                 )
             }
         }

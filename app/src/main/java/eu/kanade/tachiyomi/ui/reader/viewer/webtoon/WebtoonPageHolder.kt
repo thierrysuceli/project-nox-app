@@ -260,6 +260,8 @@ class WebtoonPageHolder(
             translation = translation,
             font = font,
             editor = expectedPage.translationEditor,
+            // EXPERIMENTAL (cronos-exp): page identity for the debug-only CronosFit dump; null in release
+            debugPageInfo = eu.kanade.translation.presentation.CronosFitPageInfo.fromOrNull(expectedPage, "webtoon"),
         )
         translationPageIndex = expectedPage.index
         if (!showTranslations) translationsView?.hide()

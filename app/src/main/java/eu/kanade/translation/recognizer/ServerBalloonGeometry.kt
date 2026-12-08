@@ -178,7 +178,11 @@ object ServerBalloonGeometry {
         return half(true) to half(false)
     }
 
-    fun layout(balloon: OcrBalloon, pageWidth: Float, pageHeight: Float): Layout? {
+    /**
+     * [anchorX] (EXP "wall"): x of the original text's centre. On rows where the outline has more than one stretch
+     * (two lobes, a notch, a diagonal cut), the wall is the stretch the original text was in, not the outermost one.
+     */
+    fun layout(balloon: OcrBalloon, pageWidth: Float, pageHeight: Float, anchorX: Float? = null): Layout? {
         val poly = balloon.polygon
         if (poly.size < 3) return null
         var minX = poly.minOf { it.x }.coerceAtLeast(0f)
@@ -200,7 +204,7 @@ object ServerBalloonGeometry {
         val ea = (maxX - minX) / 2f * ELLIPSE_SLACK
         val eb = (maxY - minY) / 2f * ELLIPSE_SLACK
         fun span(y: Float): Pair<Float, Float>? {
-            val raw = rowSpan(poly, y) ?: return null
+            val raw = (if (anchorX != null) rowSpanAt(poly, y, anchorX) else rowSpan(poly, y)) ?: return null
             if (!round || ea <= 0f || eb <= 0f) return raw
             val t = (y - ecy) / eb
             val half = ea * kotlin.math.sqrt((1f - t * t).coerceAtLeast(0f))
@@ -283,6 +287,34 @@ object ServerBalloonGeometry {
             j = i
         }
         return inside
+    }
+
+    /** The stretch of the row at [y] that is inside the polygon and contains [x] (or is the nearest to it). */
+    private fun rowSpanAt(poly: List<OcrPoint>, y: Float, x: Float): Pair<Float, Float>? {
+        val xs = ArrayList<Float>()
+        var j = poly.lastIndex
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[j]
+            if ((a.y > y) != (b.y > y)) xs += (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x
+            j = i
+        }
+        if (xs.size < 2) return null
+        xs.sort()
+        var best: Pair<Float, Float>? = null
+        var bestDist = Float.POSITIVE_INFINITY
+        var k = 0
+        while (k + 1 < xs.size) {
+            val lo = xs[k]
+            val hi = xs[k + 1]
+            val dist = if (x < lo) lo - x else if (x > hi) x - hi else 0f
+            if (hi > lo && dist < bestDist) {
+                bestDist = dist
+                best = lo to hi
+            }
+            k += 2
+        }
+        return best
     }
 
     /** Leftmost and rightmost polygon crossing of the horizontal line at [y]. */

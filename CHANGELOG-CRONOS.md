@@ -4,6 +4,22 @@ Mudanças de cada versão do Cronos (fork não oficial do Project Nox). O format
 
 Cada versão tem uma tag `cronos-v<versão>` no GitHub. A release é montada a partir da seção da versão neste arquivo.
 
+## 0.1.0-alpha.4
+
+Encaixe do texto traduzido dentro dos balões. As mudanças foram medidas em capítulos reais antes de entrar.
+
+### Mudado
+- O texto traduzido fica centralizado onde o texto original estava, na vertical e na horizontal, em vez de no centro calculado do balão. Em dois capítulos de teste, as falas com o centro mais de 10% fora caíram de cerca de 25% para cerca de 13%.
+- Em balões compostos (dois balões grudados, reentrâncias, balões vizinhos cortados), o texto fica no trecho do balão onde o original estava e deixa de invadir o balão vizinho. No capítulo de teste, as páginas com texto saindo do balão caíram de 10 para 4 em 29.
+- A letra fica maior quando o balão tem espaço: as margens de segurança, que eram somadas várias vezes, viraram uma só.
+
+### Servidor do PC
+- Dois balões grudados lado a lado, que eram lidos como um só e saíam com as duas falas misturadas, agora são separados. Atualize o servidor ([cronos-servidor](https://github.com/thierrysuceli/cronos-servidor)) para ter essa parte.
+
+### Observações
+- O novo encaixe do contorno vale para páginas traduzidas a partir desta versão. Capítulos já traduzidos (no aparelho ou baixados da nuvem) mantêm o contorno antigo até serem traduzidos de novo; a centralização e o tamanho da letra valem para todos.
+- Testado em mangá paginado. Em webtoon (tira longa) estas mudanças ainda não foram medidas.
+
 ## 0.1.0-alpha.3
 
 O primeiro build de release do Cronos, assinado com a chave própria do projeto.

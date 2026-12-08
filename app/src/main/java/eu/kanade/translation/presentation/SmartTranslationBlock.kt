@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import eu.kanade.translation.model.TranslationBlock
@@ -78,13 +79,16 @@ fun SmartTranslationBlock(
     contourLeftOverride: List<Float>? = null,
     contourRightOverride: List<Float>? = null,
     onLongClick: (() -> Unit)? = null,
+    // EXPERIMENTAL (cronos-exp): identity for the debug-only CronosFit dump; no effect on layout
+    debugPageInfo: CronosFitPageInfo? = null,
+    debugBlockIndex: Int = -1,
 ) {
     if (block.captionOnly) {
-        StylizedCaption(block, scaleFactor, pageHeight, modifier)
+        StylizedCaption(block, scaleFactor, pageHeight, modifier, pageWidth, debugPageInfo, debugBlockIndex)
         return
     }
     if (TranslationRecoveryPolicy.isSidewaysLine(block)) {
-        SidewaysLine(block, scaleFactor, pageWidth, pageHeight, fontFamily, modifier)
+        SidewaysLine(block, scaleFactor, pageWidth, pageHeight, fontFamily, modifier, debugPageInfo, debugBlockIndex)
         return
     }
     // Fork: shouts, narration/system boxes and sound effects get their own font (setting, on by default)
@@ -120,12 +124,28 @@ fun SmartTranslationBlock(
     val width = region.width.pxToDp()
     val height = region.height.pxToDp()
     val rotation = block.angle.takeIf { abs(it) in 12f..78f } ?: 0f
-    val cleanText = normalizeTranslationText(block.translation)
+    // Experimental (cronos-exp): a translation follows the original's capitals (all-caps lettering stays all caps)
+    val expCaps = CronosExp.on("caps")
+    val expAnchor = CronosExp.on("anchor")
+    val expMargin = CronosExp.on("margin")
+    // EXP: keep each line centred where the ORIGINAL text was (page px -> local px), inside its band
+    val expAnchorXPx: Float? = if (CronosExp.on("anchorx") && region.width > 1f) {
+        ((block.x + block.width / 2f) - region.x) / region.width
+    } else {
+        null
+    }
+    val cleanText = normalizeTranslationText(block.translation).let { t ->
+        if (expCaps && (CronosExp.upperShare(block.text) ?: 0f) >= 0.9f) t.uppercase() else t
+    }
     val textMeasurer = rememberTextMeasurer()
     val baseTextStyle = LocalTextStyle.current
     val contourFittingEnabled = remember {
         runCatching { Injekt.get<TranslationPreferences>().balloonContourFitting().get() }.getOrDefault(true)
     }
+    // EXPERIMENTAL (cronos-exp): debug-only fit dump state (read-only, never feeds the layout)
+    val fitLogMemo = remember { CronosFitLogMemo() }
+    val regionFromOverride = layoutRegionOverride != null && !acrossSlices
+    val contourFromOverride = contourLeftOverride?.takeIf { it.isNotEmpty() && !acrossSlices } != null
     if (cleanText.isEmpty()) {
         return
     }
@@ -214,6 +234,8 @@ fun SmartTranslationBlock(
             block.balloonDetected,
             block.symHeight,
             block.pageFontSymHeight,
+            expAnchor,
+            expMargin,
         ) {
             HashMap<Long, BalloonTextShaper.ShapedResult>(2)
         }
@@ -285,6 +307,16 @@ fun SmartTranslationBlock(
                 }
             }
 
+            // EXPERIMENTAL (cronos-exp): why the contour path did not produce the final placement (debug dump only)
+            var dbgContourFail: String? = when {
+                block.layoutCustomized -> "notAttempted:customized"
+                rotation != 0f -> "notAttempted:rotated"
+                outerWidthPx <= 8 || outerHeightPx <= 8 -> "notAttempted:tooSmall"
+                else -> null
+            }
+            var dbgContourLast: BalloonTextShaper.ShapedResult? = null
+            var dbgContourPasses = 0
+
             if (canUseShapedLayout) {
                 val isOutlinedText = (!block.balloonDetected && (!block.aotPatchBase64.isNullOrBlank() || block.backgroundColor == null)) || outlineColor != null
                 fun measureContourLineHeight(fontPx: Float, nominalLh: Float): Float {
@@ -334,10 +366,12 @@ fun SmartTranslationBlock(
                         0f
                     }
                     // Fork: 6% safety: the drawn line came out wider than measured and lost its edge letters
-                    return maxOf(measured.size.width.toFloat(), renderedLineW) * SHAPED_WIDTH_SAFETY + strokeExtraPx
+                    return maxOf(measured.size.width.toFloat(), renderedLineW) * (if (expMargin) 1.02f else SHAPED_WIDTH_SAFETY) + strokeExtraPx
                 }
 
-                val safeHorizontalPaddingPx = if (hasRealContour) {
+                val safeHorizontalPaddingPx = if (hasRealContour && expMargin) {
+                    maxOf(outerWidthPx * 0.02f, 3f) // EXP: the contour already carries two insets from the geometry
+                } else if (hasRealContour) {
                     maxOf(outerWidthPx * 0.06f, 6f)
                 } else {
                     maxOf(outerWidthPx * 0.04f, 4f)
@@ -360,6 +394,11 @@ fun SmartTranslationBlock(
                     measureLineHeight = ::measureContourLineHeight,
                     measureWidth = ::measureShapedWidth,
                     allowWordSplit = allowWordSplit,
+                    anchorYFraction = if (expAnchor && hasRealContour && region.height > 1f) {
+                        ((block.y + block.height / 2f) - region.y) / region.height
+                    } else {
+                        null
+                    },
                 )
 
                 val sizeKey = (outerWidthPx.toLong() shl 32) or (outerHeightPx.toLong() and 0xffffffffL)
@@ -373,7 +412,8 @@ fun SmartTranslationBlock(
                         ?: solveContour(EMERGENCY_MIN_FONT_SIZE_SP * scalePx)
                 }
 
-                if (TranslationBlockFitGuard.verifyResultFitsWithoutClipping(shaped, outerHeightPx.toFloat())) {
+                val dbgSolverFits = TranslationBlockFitGuard.verifyResultFitsWithoutClipping(shaped, outerHeightPx.toFloat())
+                if (dbgSolverFits) {
                     var shapedSp = (shaped.fontSizePx / scalePx).coerceAtLeast(2f)
                     var lineHeightSp = (shaped.lineHeightPx / scalePx).coerceAtLeast(2f)
                     var passIdx = 0
@@ -402,6 +442,7 @@ fun SmartTranslationBlock(
                                 brush = inkBrush,
                                 matchedOutlinePx = matchedOutlinePx,
                                 sourceFontPx = sourceFontPx,
+                                anchorXFraction = expAnchorXPx.takeIf { hasRealContour },
                             )
                         }[0].measure(Constraints(maxWidth = outerWidthPx))
                         if (placeable.height <= outerHeightPx && placeable.width <= outerWidthPx) {
@@ -420,6 +461,7 @@ fun SmartTranslationBlock(
                         lineHeightSp = (shaped.lineHeightPx / scalePx).coerceAtLeast(2f)
                         passIdx++
                     }
+                    dbgContourPasses = passIdx
 
                     if (finalPlaceable != null) {
                         val maxPlaceableY = (outerHeightPx - finalPlaceable.height).coerceAtLeast(0)
@@ -428,11 +470,74 @@ fun SmartTranslationBlock(
                         } else {
                             maxPlaceableY / 2
                         }
+                        if (CronosFitLog.enabled) {
+                            val logShaped = shaped
+                            val logSp = shapedSp
+                            val logLhSp = lineHeightSp
+                            val columnH = finalPlaceable.height
+                            CronosFitLog.logIfChanged(
+                                fitLogMemo,
+                                "contour|$outerWidthPx|$outerHeightPx|$placedY|$columnH|${logShaped.fontSizePx}|$logSp|" +
+                                    "$logLhSp|${logShaped.lines}|$region|$scaleFactor|${cleanText.hashCode()}|$passIdx",
+                            ) {
+                                cronosFitBase("contour", block, region, regionFromOverride, acrossSlices, scaleFactor, pageWidth, pageHeight, debugPageInfo, debugBlockIndex, cleanText, density).apply {
+                                    put("outer", listOf(outerWidthPx, outerHeightPx))
+                                    put(
+                                        "contour",
+                                        linkedMapOf(
+                                            "real" to hasRealContour,
+                                            "fromOverride" to contourFromOverride,
+                                            "L" to CronosFitLog.fracs(shapingLeftFracs),
+                                            "R" to CronosFitLog.fracs(shapingRightFracs),
+                                        ),
+                                    )
+                                    put(
+                                        "res",
+                                        linkedMapOf(
+                                            "fontSp" to CronosFitLog.n3(logSp),
+                                            "fontPx" to with(density) { logSp.sp.toPx() },
+                                            "fontPxSolver" to logShaped.fontSizePx,
+                                            "lhSp" to CronosFitLog.n3(logLhSp),
+                                            "lhPx" to with(density) { logLhSp.sp.toPx() },
+                                            "lhPxSolver" to logShaped.lineHeightPx,
+                                            "yOffPx" to logShaped.yOffsetPx,
+                                            "placedY" to placedY,
+                                            "columnH" to columnH,
+                                            "passes" to passIdx,
+                                            "hPadPx" to safeHorizontalPaddingPx,
+                                            "outlined" to isOutlinedText,
+                                            "fitsInside" to logShaped.fitsInside,
+                                            "maxLineWSolver" to logShaped.maxLineWidthUsedPx,
+                                            "lines" to cronosFitContourLines(
+                                                textMeasurer = textMeasurer,
+                                                style = cronosFitContourStyle(baseTextStyle, logSp, logLhSp, fontFamily, typeWeight, typeStyle),
+                                                lines = logShaped.lines,
+                                                leftFracs = shapingLeftFracs,
+                                                rightFracs = shapingRightFracs,
+                                                outerW = outerWidthPx,
+                                                outerH = outerHeightPx,
+                                                yOffsetPx = logShaped.yOffsetPx,
+                                                lineHeightPx = logShaped.lineHeightPx,
+                                                placedY = placedY,
+                                                regionX = region.x,
+                                                regionY = region.y,
+                                                horizontalPaddingPx = safeHorizontalPaddingPx,
+                                                solverWidth = { measureShapedWidth(it, logShaped.fontSizePx) },
+                                                anchorXFraction = expAnchorXPx.takeIf { hasRealContour },
+                                            ),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                         return@SubcomposeLayout layout(outerWidthPx, outerHeightPx) {
                             finalPlaceable.placeRelative(x = 0, y = placedY)
                         }
                     }
                 }
+
+                dbgContourLast = shaped
+                if (dbgContourFail == null) dbgContourFail = if (dbgSolverFits) "measuredTooTall" else "solverDidNotFit"
 
                 // Fork: the balloon shape left no room; fit the text in the plain box below instead of a badge.
             }
@@ -441,7 +546,12 @@ fun SmartTranslationBlock(
             var splitWordFallback: FittedTranslationText? = null
             var readableFloorFallback: FittedTranslationText? = null
             val profiles = TranslationFitPolicy.progressiveProfiles(block)
-            for (profile in profiles) {
+            // EXPERIMENTAL (cronos-exp): which profile produced the result (debug dump only)
+            var dbgFittedIdx = -1
+            var dbgSplitIdx = -1
+            var dbgFloorIdx = -1
+            var dbgBoxStage = "fit"
+            for ((dbgProfileIdx, profile) in profiles.withIndex()) {
                 if (fitted != null) break
                 val envelopeWidthPx = (outerWidthPx * profile.widthRatio).toInt().coerceAtLeast(1)
                 val envelopeHeightPx = (outerHeightPx * profile.heightRatio).toInt().coerceAtLeast(1)
@@ -485,12 +595,17 @@ fun SmartTranslationBlock(
                 val candidate = FittedTranslationText(innerWidthPx, innerHeightPx, selection.fontSizeSp)
                 if (selection.fits && selection.keepsWords) {
                     fitted = candidate
+                    dbgFittedIdx = dbgProfileIdx
                 } else if (selection.fits) {
                     // Try the remaining existing safe envelopes before accepting
                     // an emergency word split; retain the original fitting fallback.
-                    if (splitWordFallback == null) splitWordFallback = candidate
+                    if (splitWordFallback == null) {
+                        splitWordFallback = candidate
+                        dbgSplitIdx = dbgProfileIdx
+                    }
                 } else {
                     readableFloorFallback = candidate
+                    dbgFloorIdx = dbgProfileIdx
                 }
             }
 
@@ -538,8 +653,10 @@ fun SmartTranslationBlock(
                     )
                 }
                 if (emergencySelection.fits) {
+                    dbgBoxStage = "emergency"
                     FittedTranslationText(innerWidthPx, innerHeightPx, emergencySelection.fontSizeSp)
                 } else {
+                    dbgBoxStage = "tiny"
                     // Fork: keep shrinking (the reader can zoom in) rather than leaving the original text.
                     val tinySelection = TranslationTextFit.select(
                         minimum = TINY_FONT_SIZE_SP,
@@ -657,6 +774,92 @@ fun SmartTranslationBlock(
                 stepAttempt++
             }
 
+            if (CronosFitLog.enabled) {
+                val boxStage = when {
+                    fitted != null -> "fit"
+                    splitWordFallback != null -> "splitWord"
+                    else -> dbgBoxStage
+                }
+                val boxProfileIdx = when (boxStage) {
+                    "fit" -> dbgFittedIdx
+                    "splitWord" -> dbgSplitIdx
+                    else -> profiles.lastIndex
+                }
+                CronosFitLog.logIfChanged(
+                    fitLogMemo,
+                    "box|$boxStage|$boxProfileIdx|$finalFontSp|${selected.widthPx}|${selected.heightPx}|$outerWidthPx|" +
+                        "$outerHeightPx|$region|$scaleFactor|${cleanText.hashCode()}|$dbgContourFail|$rotation",
+                ) {
+                    val (textBox, boxLines, boxLayout) = cronosFitBoxLines(
+                        textMeasurer = textMeasurer,
+                        style = translationTextStyle(baseTextStyle, finalFontSp, fontFamily),
+                        text = cleanText,
+                        innerW = selected.widthPx,
+                        outerW = outerWidthPx,
+                        outerH = outerHeightPx,
+                        regionX = region.x,
+                        regionY = region.y,
+                    )
+                    val profile = profiles.getOrNull(boxProfileIdx)
+                    cronosFitBase("box", block, region, regionFromOverride, acrossSlices, scaleFactor, pageWidth, pageHeight, debugPageInfo, debugBlockIndex, cleanText, density).apply {
+                        put("outer", listOf(outerWidthPx, outerHeightPx))
+                        put(
+                            "contour",
+                            linkedMapOf(
+                                "real" to hasRealContour,
+                                "fromOverride" to contourFromOverride,
+                                "L" to CronosFitLog.fracs(shapingLeftFracs),
+                                "R" to CronosFitLog.fracs(shapingRightFracs),
+                            ),
+                        )
+                        put(
+                            "box",
+                            linkedMapOf(
+                                "stage" to boxStage,
+                                "profileIdx" to boxProfileIdx,
+                                "profile" to profile?.let {
+                                    listOf(CronosFitLog.n3(it.widthRatio), CronosFitLog.n3(it.heightRatio), it.minimumFontSizeSp)
+                                },
+                                "fitIdx" to dbgFittedIdx,
+                                "splitIdx" to dbgSplitIdx,
+                                "floorIdx" to dbgFloorIdx,
+                                "afterContour" to canUseShapedLayout,
+                                "contourFail" to dbgContourFail,
+                                "contourPasses" to dbgContourPasses,
+                                "contourLast" to dbgContourLast?.let {
+                                    linkedMapOf(
+                                        "fontPx" to it.fontSizePx,
+                                        "lhPx" to it.lineHeightPx,
+                                        "yOffPx" to it.yOffsetPx,
+                                        "nLines" to it.lines.size,
+                                        "fitsInside" to it.fitsInside,
+                                        "overflowInspector" to it.overflowRequiresInspector,
+                                    )
+                                },
+                            ),
+                        )
+                        put(
+                            "res",
+                            linkedMapOf(
+                                "fontSp" to finalFontSp,
+                                "fontSpSelected" to selected.fontSizeSp,
+                                "stepDowns" to (stepAttempt - 1),
+                                "fontPx" to with(density) { finalFontSp.sp.toPx() },
+                                "lhPx" to with(density) { (finalFontSp * TranslationBlockFitGuard.SAFE_LINE_HEIGHT_MULTIPLIER).sp.toPx() },
+                                "innerW" to selected.widthPx,
+                                "innerH" to selected.heightPx,
+                                "rot" to rotation,
+                                "outlined" to ((!block.balloonDetected && (!block.aotPatchBase64.isNullOrBlank() || block.backgroundColor == null)) || outlineColor != null),
+                                "textBox" to textBox,
+                                "overflowH" to boxLayout.didOverflowHeight,
+                                "visualOverflow" to boxLayout.hasVisualOverflow,
+                                "lines" to boxLines,
+                            ),
+                        )
+                    }
+                }
+            }
+
             layout(outerWidthPx, outerHeightPx) {
                 placeable.placeRelative(x = 0, y = 0)
             }
@@ -684,6 +887,7 @@ private fun ShapedContourLines(
     brush: Brush? = null,
     matchedOutlinePx: Float? = null,
     sourceFontPx: Float = 0f,
+    anchorXFraction: Float? = null,
 ) {
     val density = LocalDensity.current
     val outerWidthDp = with(density) { outerWidthPx.toDp() }
@@ -719,11 +923,23 @@ private fun ShapedContourLines(
             val slice = BalloonTextShaper.bandSpan(leftFracs, rightFracs, yTopFrac, yBotFrac)
             val sliceLeftDp = with(density) { (outerWidthPx * slice.leftFraction).toDp() }
             val sliceWidthDp = with(density) { (outerWidthPx * slice.widthFraction).coerceAtLeast(4f).toDp() }
+            val anchorInBandPx = anchorXFraction?.let { it * outerWidthPx - outerWidthPx * slice.leftFraction }
             Box(
                 modifier = Modifier
                     .offset(x = sliceLeftDp)
                     .width(sliceWidthDp),
-                contentAlignment = Alignment.Center,
+                contentAlignment = if (anchorInBandPx == null) {
+                    Alignment.Center
+                } else {
+                    Alignment { size, space, _ ->
+                        val x = if (size.width >= space.width) {
+                            (space.width - size.width) / 2
+                        } else {
+                            (anchorInBandPx - size.width / 2f).roundToInt().coerceIn(0, space.width - size.width)
+                        }
+                        IntOffset(x, (space.height - size.height) / 2)
+                    }
+                },
             ) {
                 if (outlined) {
                     Text(
@@ -889,8 +1105,11 @@ private fun SidewaysLine(
     pageHeight: Float,
     fontFamily: FontFamily,
     modifier: Modifier,
+    debugPageInfo: CronosFitPageInfo? = null,
+    debugBlockIndex: Int = -1,
 ) {
     val text = normalizeTranslationText(block.translation).lines().joinToString(" ")
+    val fitLogMemo = remember { CronosFitLogMemo() }
     if (text.isEmpty()) return
     val region = block.resolvedLayoutRegion(pageWidth, pageHeight)
     val density = LocalDensity.current
@@ -908,6 +1127,56 @@ private fun SidewaysLine(
         measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toFloat()
     }
     val fit = (longPx * 0.96f / lineWidth.coerceAtLeast(1f)).coerceAtMost(1f)
+    if (CronosFitLog.enabled) {
+        // EXPERIMENTAL (cronos-exp): one rotated line (+90 deg, clockwise) centred in the strip box.
+        // The Box is NOT scaled by graphicsLayer here: its coordinates are parent px = page px * scaleFactor.
+        CronosFitLog.logIfChanged(fitLogMemo, "sideways|$text|$region|$scaleFactor|$baseSp|$fit") {
+            val sideStyle = style.copy(fontSize = baseSp * fit, textAlign = TextAlign.Center)
+            val longW = longPx.roundToInt()
+            val r = measurer.measure(
+                text = text,
+                style = sideStyle,
+                softWrap = false,
+                maxLines = 1,
+                constraints = Constraints.fixedWidth(longW.coerceAtLeast(0)),
+            )
+            val s = scaleFactor.takeIf { it > 0f } ?: 1f
+            val boxW = (region.width * scaleFactor)
+            val cx = (region.x * scaleFactor).roundToInt() + boxW / 2f
+            val cy = (region.y * scaleFactor).roundToInt() + longPx / 2f
+            val h = r.size.height.toFloat()
+            val w = r.size.width.toFloat()
+            val l = if (r.lineCount > 0) r.getLineLeft(0) else 0f
+            val rr = if (r.lineCount > 0) r.getLineRight(0) else w
+            val top = if (r.lineCount > 0) r.getLineTop(0) else 0f
+            val bot = if (r.lineCount > 0) r.getLineBottom(0) else h
+            val line = linkedMapOf<String, Any?>(
+                "s" to text,
+                "w" to (rr - l) / s,
+                "x0" to (cx - (bot - h / 2f)) / s,
+                "x1" to (cx - (top - h / 2f)) / s,
+                "y0" to (cy + (l - w / 2f)) / s,
+                "y1" to (cy + (rr - w / 2f)) / s,
+            )
+            cronosFitBase(
+                "sideways", block, region, false, false, scaleFactor, pageWidth, pageHeight,
+                debugPageInfo, debugBlockIndex, text, density,
+            ).apply {
+                put(
+                    "res",
+                    linkedMapOf(
+                        "fontSp" to CronosFitLog.n3((baseSp * fit).value),
+                        "fontPx" to with(density) { (baseSp * fit).toPx() },
+                        "fontPxPage" to with(density) { (baseSp * fit).toPx() } / s,
+                        "fit" to CronosFitLog.n3(fit),
+                        "rot" to 90f,
+                        "overflowW" to r.didOverflowWidth,
+                        "lines" to listOf(line),
+                    ),
+                )
+            }
+        }
+    }
     Box(
         modifier = modifier
             .offset((region.x * scaleFactor).pxToDp(), (region.y * scaleFactor).pxToDp())
@@ -933,11 +1202,74 @@ private const val ART_FONT_SIZE_MULTIPLIER = 1.15f
  * under it (above it when it sits at the bottom of the page), like scanlation translator notes.
  */
 @Composable
-private fun StylizedCaption(block: TranslationBlock, scaleFactor: Float, pageHeight: Float, modifier: Modifier) {
+private fun StylizedCaption(
+    block: TranslationBlock,
+    scaleFactor: Float,
+    pageHeight: Float,
+    modifier: Modifier,
+    pageWidth: Float = 0f,
+    debugPageInfo: CronosFitPageInfo? = null,
+    debugBlockIndex: Int = -1,
+) {
     val text = normalizeTranslationText(block.translation)
+    val fitLogMemo = remember { CronosFitLogMemo() }
+    val captionMeasurer = if (CronosFitLog.enabled) rememberTextMeasurer() else null
+    val captionBaseStyle = LocalTextStyle.current
+    val captionDensity = LocalDensity.current
     if (text.isEmpty()) return
     val nearBottom = block.y + block.height + 40f > pageHeight
     val anchorY = if (nearBottom) (block.y - 28f).coerceAtLeast(0f) else block.y + block.height + 2f
+    if (CronosFitLog.enabled && captionMeasurer != null) {
+        // EXPERIMENTAL (cronos-exp): translucent tag (Surface + 6dp/2dp padding, 8sp italic) anchored under/over
+        // the original. NOT scaled by graphicsLayer: parent px = page px * scaleFactor; output converted to page px.
+        CronosFitLog.logIfChanged(fitLogMemo, "caption|$text|${block.x}|${block.y}|${block.width}|${block.height}|$scaleFactor|$pageHeight") {
+            val s = scaleFactor.takeIf { it > 0f } ?: 1f
+            val padX = with(captionDensity) { 6.dp.toPx() }
+            val padY = with(captionDensity) { 2.dp.toPx() }
+            val maxW = maxOf(block.width * 1.6f, 140f) * scaleFactor
+            val r = captionMeasurer.measure(
+                text = text,
+                style = captionBaseStyle.merge(
+                    TextStyle(fontSize = 8.sp, lineHeight = 9.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.SemiBold),
+                ),
+                constraints = Constraints(maxWidth = (maxW - 2f * padX).roundToInt().coerceAtLeast(0)),
+            )
+            val ox = (block.x * scaleFactor).roundToInt() + padX
+            val oy = (anchorY * scaleFactor).roundToInt() + padY
+            val lines = (0 until r.lineCount).map { i ->
+                linkedMapOf<String, Any?>(
+                    "s" to text.substring(r.getLineStart(i), r.getLineEnd(i, visibleEnd = true)),
+                    "w" to (r.getLineRight(i) - r.getLineLeft(i)) / s,
+                    "x0" to (ox + r.getLineLeft(i)) / s,
+                    "x1" to (ox + r.getLineRight(i)) / s,
+                    "y0" to (oy + r.getLineTop(i)) / s,
+                    "y1" to (oy + r.getLineBottom(i)) / s,
+                )
+            }
+            val region = TranslationRegion(block.x, block.y, block.width, block.height)
+            cronosFitBase(
+                "caption", block, region, false, false, scaleFactor, pageWidth, pageHeight,
+                debugPageInfo, debugBlockIndex, text, captionDensity,
+            ).apply {
+                put(
+                    "res",
+                    linkedMapOf(
+                        "fontSp" to 8,
+                        "fontPx" to with(captionDensity) { 8.sp.toPx() },
+                        "fontPxPage" to with(captionDensity) { 8.sp.toPx() } / s,
+                        "nearBottom" to nearBottom,
+                        "tagBox" to CronosFitLog.rect(
+                            block.x,
+                            anchorY,
+                            (r.size.width + 2f * padX) / s,
+                            (r.size.height + 2f * padY) / s,
+                        ),
+                        "lines" to lines,
+                    ),
+                )
+            }
+        }
+    }
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = Color.Black.copy(alpha = 0.55f),

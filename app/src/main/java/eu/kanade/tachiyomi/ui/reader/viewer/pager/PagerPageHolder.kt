@@ -347,6 +347,8 @@ class PagerPageHolder(
             translation = page.translation!!,
             font = font,
             editor = page.translationEditor,
+            // EXPERIMENTAL (cronos-exp): page identity for the debug-only CronosFit dump; null in release
+            debugPageInfo = eu.kanade.translation.presentation.CronosFitPageInfo.fromOrNull(page, "pager"),
         )
         if (!showTranslations) translationsView?.hide()
         addView(translationsView, MATCH_PARENT, MATCH_PARENT)

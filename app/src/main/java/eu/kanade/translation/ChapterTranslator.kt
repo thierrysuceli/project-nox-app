@@ -2356,7 +2356,12 @@ class ChapterTranslator(
                 keepLayoutAtLeastTextSize(block)
                 continue
             }
-            val layout = ServerBalloonGeometry.layout(balloons[index], width.toFloat(), height.toFloat()) ?: continue
+            val layout = ServerBalloonGeometry.layout(
+                balloons[index],
+                width.toFloat(),
+                height.toFloat(),
+                anchorX = if (eu.kanade.translation.presentation.CronosExp.on("wall")) block.x + block.width / 2f else null,
+            ) ?: continue
             if (isGutterNotBalloon(block, layout.region)) {
                 // a white gap between panels read as a balloon: letter the text where it was instead
                 layoutAroundText(block, width.toFloat())
