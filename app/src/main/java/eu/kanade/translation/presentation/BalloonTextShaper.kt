@@ -29,6 +29,34 @@ object BalloonTextShaper {
         val yOffsetPx: Float = 0f,
     )
 
+    /**
+     * Fork: largest rectangle that stays inside the contour slices, as fractions of the box
+     * (left, right, top, bottom). Used when the line-by-line fit fails, so the plain-box fallback
+     * still respects the balloon wall instead of using the whole bounding box.
+     */
+    fun inscribedRect(leftFractions: List<Float>, rightFractions: List<Float>): FloatArray? {
+        val n = leftFractions.size
+        if (n < 3 || n != rightFractions.size) return null
+        var bestArea = 0f
+        var best: FloatArray? = null
+        for (top in 0 until n) {
+            var left = 0f
+            var right = 1f
+            for (bottom in top until n) {
+                left = maxOf(left, leftFractions[bottom])
+                right = minOf(right, rightFractions[bottom])
+                val width = right - left
+                if (width <= 0f) break
+                val area = width * (bottom - top + 1) / n
+                if (area > bestArea) {
+                    bestArea = area
+                    best = floatArrayOf(left, right, top.toFloat() / n, (bottom + 1).toFloat() / n)
+                }
+            }
+        }
+        return best
+    }
+
     fun interpolateSlice(
         contourLeftFractions: List<Float>,
         contourRightFractions: List<Float>,

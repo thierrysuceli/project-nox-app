@@ -4,6 +4,17 @@ Mudanças de cada versão do Cronos (fork não oficial do Project Nox). O format
 
 Cada versão tem uma tag `cronos-v<versão>` no GitHub. A release é montada a partir da seção da versão neste arquivo.
 
+## 0.1.0-alpha.5
+
+Duas correções vindas de páginas reais. Nenhuma das duas foi vista rodando num aparelho antes desta versão; a segunda foi conferida só na geometria de uma página de teste.
+
+### Corrigido
+- Quando o tradutor principal falha e o tradutor reserva assume, a página deixava de ser traduzida inteira se uma única fala voltasse igual ao original (um nome, uma interjeição). Agora o app fica com o que o reserva traduziu.
+- Quando o texto não cabe seguindo o contorno do balão, ele é montado num retângulo de reserva. Esse retângulo era a caixa em volta do balão inteiro, e em balões irregulares (um canto estreito, um balão cortado pela borda do quadro) o texto passava da parede. Agora é o maior retângulo que cabe dentro do contorno. Na página de teste, os 11 retângulos antigos passavam da parede (de 18 a 62 px); com o novo, 1 passa, por 3 px.
+
+### Observações
+- Nos balões que caem nesse retângulo de reserva a letra pode ficar menor, porque o espaço de dentro do contorno é menor que a caixa inteira.
+
 ## 0.1.0-alpha.4
 
 Encaixe do texto traduzido dentro dos balões. As mudanças foram medidas em capítulos reais antes de entrar.

@@ -13,7 +13,7 @@ import eu.kanade.tachiyomi.BuildConfig
  *  - caps, slice: tried, no measured gain; off
  */
 object CronosExp {
-    private val defaults = mapOf("anchor" to true, "anchorx" to true, "margin" to true, "wall" to true)
+    private val defaults = mapOf("anchor" to true, "anchorx" to true, "margin" to true, "wall" to true, "wallbox" to true)
     private val cache = HashMap<String, Pair<Long, Boolean>>()
 
     @SuppressLint("PrivateApi")

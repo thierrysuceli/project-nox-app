@@ -81,6 +81,7 @@ class ReliableTextTranslator(
             }
         }
 
+        var fallbackFinished = false
         if (failed.isNotEmpty() && fallbackFactory != null) {
             clearFailedBlocks(failed, context)
             val fallbackPages = pagesFor(failed, pages)
@@ -94,9 +95,13 @@ class ReliableTextTranslator(
                     fallbackFailure = fallbackFailure,
                 )
             }
+            // Fork: the fallback ran to the end and only a few blocks still look unresolved (a name it left
+            // as is, an interjection). Throwing the primary failure here threw the whole page away, leaving
+            // every balloon of it untranslated; keep what was translated.
+            fallbackFinished = true
         }
 
-        if (primaryFailure != null) {
+        if (primaryFailure != null && !fallbackFinished) {
             clearFailedBlocks(failed, context)
             throw primaryFailure
         }

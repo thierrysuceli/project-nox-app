@@ -260,6 +260,24 @@ fun SmartTranslationBlock(
                 effectiveLeftFracs.size == effectiveRightFracs.size
             val shapingLeftFracs = if (hasRealContour) effectiveLeftFracs else listOf(0.04f, 0.04f, 0.04f)
             val shapingRightFracs = if (hasRealContour) effectiveRightFracs else listOf(0.96f, 0.96f, 0.96f)
+            // Fork: when the contour fit fails, the text falls back to a plain rectangle. That rectangle was the
+            // balloon's bounding box, so in an irregular balloon (a narrow neck, a balloon cut by the panel) the
+            // text was laid out across the wall. Fall back to the largest rectangle inside the contour instead.
+            val wallRect = if (hasRealContour && canUseShapedLayout && CronosExp.on("wallbox")) {
+                BalloonTextShaper.inscribedRect(shapingLeftFracs, shapingRightFracs)
+            } else {
+                null
+            }
+            val wallW = wallRect?.let { it[1] - it[0] } ?: 1f
+            val wallH = wallRect?.let { it[3] - it[2] } ?: 1f
+            val boxAlignment = wallRect?.let { r ->
+                Alignment { size, space, _ ->
+                    androidx.compose.ui.unit.IntOffset(
+                        ((r[0] + r[1]) / 2f * space.width - size.width / 2f).roundToInt(),
+                        ((r[2] + r[3]) / 2f * space.height - size.height / 2f).roundToInt(),
+                    )
+                }
+            } ?: Alignment.Center
 
             val typeWeight = when (block.regionType) {
                 TranslationBlock.REGION_TYPE_SFX -> FontWeight.Black
@@ -553,8 +571,8 @@ fun SmartTranslationBlock(
             var dbgBoxStage = "fit"
             for ((dbgProfileIdx, profile) in profiles.withIndex()) {
                 if (fitted != null) break
-                val envelopeWidthPx = (outerWidthPx * profile.widthRatio).toInt().coerceAtLeast(1)
-                val envelopeHeightPx = (outerHeightPx * profile.heightRatio).toInt().coerceAtLeast(1)
+                val envelopeWidthPx = (outerWidthPx * wallW * profile.widthRatio).toInt().coerceAtLeast(1)
+                val envelopeHeightPx = (outerHeightPx * wallH * profile.heightRatio).toInt().coerceAtLeast(1)
                 val rotationScale = TranslationRotationFit.scaleToFit(
                     outerWidth = envelopeWidthPx.toFloat(),
                     outerHeight = envelopeHeightPx.toFloat(),
@@ -614,8 +632,8 @@ fun SmartTranslationBlock(
                 val floorFallback = requireNotNull(readableFloorFallback)
                 val emergencyMax = (floorFallback.fontSizeSp - 1).coerceAtLeast(EMERGENCY_MIN_FONT_SIZE_SP)
                 val widestProfile = profiles.last()
-                val envelopeWidthPx = (outerWidthPx * widestProfile.widthRatio).toInt().coerceAtLeast(1)
-                val envelopeHeightPx = (outerHeightPx * widestProfile.heightRatio).toInt().coerceAtLeast(1)
+                val envelopeWidthPx = (outerWidthPx * wallW * widestProfile.widthRatio).toInt().coerceAtLeast(1)
+                val envelopeHeightPx = (outerHeightPx * wallH * widestProfile.heightRatio).toInt().coerceAtLeast(1)
                 val rotationScale = TranslationRotationFit.scaleToFit(
                     outerWidth = envelopeWidthPx.toFloat(),
                     outerHeight = envelopeHeightPx.toFloat(),
@@ -712,7 +730,7 @@ fun SmartTranslationBlock(
             var placeable = subcompose("final_0") {
                 Box(
                     modifier = Modifier.requiredSize(width, height),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = boxAlignment,
                 ) {
                     TranslationText(
                         text = cleanText,
@@ -754,7 +772,7 @@ fun SmartTranslationBlock(
                 placeable = subcompose("final_$stepAttempt") {
                     Box(
                         modifier = Modifier.requiredSize(width, height),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = boxAlignment,
                     ) {
                         TranslationText(
                             text = cleanText,

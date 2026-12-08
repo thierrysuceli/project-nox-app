@@ -45,8 +45,8 @@ android {
         // Cronos: own app id, version and signing key (see CHANGELOG-CRONOS.md). versionCode goes up by 1 per release.
         applicationId = "io.github.thierrysuceli.cronos"
 
-        versionCode = 4
-        versionName = "0.1.0-alpha.4"
+        versionCode = 5
+        versionName = "0.1.0-alpha.5"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")

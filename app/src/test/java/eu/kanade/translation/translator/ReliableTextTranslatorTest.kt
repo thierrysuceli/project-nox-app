@@ -123,6 +123,25 @@ class ReliableTextTranslatorTest {
     }
 
     @Test
+    fun `fallback that leaves one block unresolved keeps the rest of the page`() = runTest {
+        val first = block("First source line")
+        val second = block("Second source line")
+        val primary = RecordingTranslator {
+            throw providerFailure(TranslationFailureCategory.MODEL_NOT_FOUND, retryable = false)
+        }
+        val fallback = RecordingTranslator { pages ->
+            pages.blocks()[0].translation = "Primeira linha."
+            pages.blocks()[1].translation = "Second source line"
+        }
+        val reliable = ReliableTextTranslator(primary, { RecordingTranslator() }, { fallback })
+
+        reliable.translate(pages(first, second))
+
+        assertEquals("Primeira linha.", first.translation)
+        assertTrue(fallback.closed)
+    }
+
+    @Test
     fun `fallback failure preserves progress and never exposes raw fallback error`() = runTest {
         val first = block("First source line")
         val second = block("Second source line")
